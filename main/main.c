@@ -43,7 +43,13 @@ static void dump_windows(void *arg)
     }
 }
 
-static void launch_cmd(void *arg) { app_launch_name(arg, NULL); }
+// "launch <name> [argument]", e.g. "launch Viewer /disk/Pictures/a.png"
+static void launch_cmd(void *arg)
+{
+    char *sp = strchr((char *)arg, ' ');
+    if (sp) *sp++ = 0;
+    app_launch_name(arg, sp);
+}
 
 static void hwgui_test(void *arg)
 {

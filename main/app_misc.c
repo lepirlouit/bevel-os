@@ -1,4 +1,4 @@
-// Settings (saved to the drive), the picture viewer (BMP with dithering) and the terminal.
+// Settings (saved to the drive), the picture viewer (BMP and PNG, dithered) and the terminal.
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
@@ -11,6 +11,7 @@
 #include "os.h"
 #include "comp.h"
 #include "fsutil.h"
+#include "image.h"
 #include "esp_heap_caps.h"
 
 // ================================================================ settings
@@ -158,7 +159,7 @@ uint8_t *bmp_load(const char *path, int *out_w, int *out_h, const char **err)
     *err = "The file could not be opened.";
     if (!f) return NULL;
     uint8_t hdr[54];
-    uint8_t *out = NULL, *row = NULL;
+    uint8_t *out = NULL, *row = NULL, *rgb = NULL;
     int16_t *e0 = NULL, *e1 = NULL;
     uint8_t pal[256][4];
     *err = "This is not a BMP picture.";
@@ -184,46 +185,42 @@ uint8_t *bmp_load(const char *path, int *out_w, int *out_h, const char **err)
     *err = "Not enough memory for this picture.";
     out = heap_caps_malloc(w * h, MALLOC_CAP_SPIRAM);
     row = heap_caps_malloc(stride, MALLOC_CAP_SPIRAM);
+    rgb = heap_caps_malloc(w * 3, MALLOC_CAP_SPIRAM);
     e0 = heap_caps_calloc((w + 2) * 3, sizeof(int16_t), MALLOC_CAP_SPIRAM);
     e1 = heap_caps_calloc((w + 2) * 3, sizeof(int16_t), MALLOC_CAP_SPIRAM);
-    if (!out || !row || !e0 || !e1) { free(out); out = NULL; goto done; }
+    if (!out || !row || !rgb || !e0 || !e1) { free(out); out = NULL; goto done; }
     for (int y = 0; y < h; y++) {
         // rows are stored bottom-up; read them in display order so the dither runs top-down
         int file_row = flip ? h - 1 - y : y;
         fseek(f, data_off + (long)file_row * stride, SEEK_SET);
         if (fread(row, 1, stride, f) != (size_t)stride) { *err = "The picture file is damaged."; free(out); out = NULL; goto done; }
         memset(e1, 0, (w + 2) * 3 * sizeof(int16_t));
-        uint8_t *d = out + y * w;
         for (int x = 0; x < w; x++) {
-            int c[3]; // r, g, b
+            uint8_t *c = rgb + x * 3;
             if (bpp >= 24) { const uint8_t *p = row + x * (bpp / 8); c[0] = p[2]; c[1] = p[1]; c[2] = p[0]; }
             else {
                 int idx = bpp == 8 ? row[x] : bpp == 4 ? (row[x >> 1] >> ((x & 1) ? 0 : 4)) & 15 : (row[x >> 3] >> (7 - (x & 7))) & 1;
                 c[0] = pal[idx][2]; c[1] = pal[idx][1]; c[2] = pal[idx][0];
             }
-            uint8_t pix = 0;
-            for (int k = 0; k < 3; k++) {
-                int v = c[k] + e0[(x + 1) * 3 + k] / 16;
-                if (v < 0) v = 0;
-                if (v > 255) v = 255;
-                int q = (v + 42) / 85;          // nearest of 0, 85, 170, 255
-                int err_v = v - q * 85;
-                pix |= q << (k * 2);
-                e0[(x + 2) * 3 + k] += err_v * 7;
-                e1[x * 3 + k] += err_v * 3;
-                e1[(x + 1) * 3 + k] += err_v * 5;
-                e1[(x + 2) * 3 + k] += err_v;
-            }
-            d[x] = pix;
         }
+        img_dither_row(rgb, w, out + y * w, e0, e1);
         int16_t *t = e0; e0 = e1; e1 = t;
     }
     *out_w = w; *out_h = h;
     *err = NULL;
 done:
-    free(row); free(e0); free(e1);
+    free(row); free(rgb); free(e0); free(e1);
     fclose(f);
     return out;
+}
+
+uint8_t *img_load(const char *path, int *out_w, int *out_h, const char **err)
+{
+    uint8_t magic[4] = {0};
+    FILE *f = fopen(path, "rb");
+    if (f) { fread(magic, 1, 4, f); fclose(f); }
+    if (magic[0] == 0x89 && magic[1] == 'P' && magic[2] == 'N' && magic[3] == 'G') return png_load(path, out_w, out_h, err);
+    return bmp_load(path, out_w, out_h, err);
 }
 
 static void view_clamp(viewer_t *v)
@@ -334,7 +331,7 @@ void app_viewer(const char *arg)
     const char *err;
     int iw, ih;
     wm_busy(true);
-    uint8_t *px = bmp_load(path, &iw, &ih, &err);
+    uint8_t *px = img_load(path, &iw, &ih, &err);
     wm_busy(false);
     if (!px) { msgbox(NULL, "Picture Viewer", err, MB_ERROR, MB_OK); return; }
     viewer_t *v = calloc(1, sizeof(viewer_t));

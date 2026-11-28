@@ -190,7 +190,7 @@ const bitmap_t *fs_type_icon(const fs_entry_t *e)
     const char *x = fs_ext(e->name);
     if (ext_in(x, "txt md log ini cfg csv c h py sh json")) return &icon16_text;
     if (ext_in(x, "bmp png")) return &icon16_image;
-    if (ext_in(x, "elf app")) return strcasestr(e->name, "game") || strcasestr(e->name, "snake") || strcasestr(e->name, "blocks") || strcasestr(e->name, "solitaire") || strcasestr(e->name, "mines") ? &icon16_game : &icon16_app;
+    if (ext_in(x, "elf app")) return strcasestr(e->name, "game") || strcasestr(e->name, "snake") || strcasestr(e->name, "blocks") || strcasestr(e->name, "solitaire") || strcasestr(e->name, "mines") || strcasestr(e->name, "pinball") ? &icon16_game : &icon16_app;
     return &icon16_file;
 }
 

@@ -36,7 +36,7 @@ logged in [INTERVENTIONS.md](INTERVENTIONS.md) and summarised [below](#what-the-
 | Doom | 640x400 | 288x180, so the whole window fits the screen |
 | Snake | 336x250 | 280x182 |
 | Desktop | teal | "Hill", an original landscape computed at boot (`main/wallpaper.c`); colours still in Settings |
-| New programs | | **Badge** (LEDs, buzzer, motion sensor, battery, IR), **Mines**, **Solitaire**, **Demo3D** |
+| New programs | | **Badge** (LEDs, buzzer, motion sensor, battery, IR), **Mines**, **Solitaire**, **Demo3D**, **Campfire Pinball** |
 
 The desktop is the size of the screen, **296x240**, with a 24-pixel taskbar. The windows were
 laid out for 640x480, so:
@@ -95,6 +95,10 @@ register 3) and the first one (report on any read) are handled.
 - **Solitaire** (`apps/Solitaire.c`): Klondike, one card at a time; click a card then where it
   goes (or drag), B sends it to its foundation.
 - **Demo3D** (`apps/Demo3D.c`): a lit, spinning torus, cube and gem in software, about 85 fps.
+- **Campfire Pinball** (`apps/Pinball.c`): an original table (fire bumpers, slingshots, three
+  lanes for the bonus multiplier, three tent targets, plunger), 60 fps physics with flippers that
+  hand their speed to the ball. A and B are the flippers in either joystick mode, Y the plunger
+  (hold to charge); the best score is kept on the drive.
 
 In keys mode (START) the games play with the joystick, B (Space) and A (Ctrl).
 

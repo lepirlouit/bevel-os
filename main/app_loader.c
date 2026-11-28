@@ -143,7 +143,7 @@ static void gui_open(void *arg)
     gfx_init(&a->g, a->canvas, a->cw, 0, 0, a->cw, a->ch);
     window_t *w = wm_create(r->title, r->w, r->h, 0);
     if (!w) return;
-    w->icon = strcasestr(a->name, "snake") || strcasestr(a->name, "doom") || strcasestr(a->name, "solitaire") || strcasestr(a->name, "mines") ? &icon16_game : &icon16_app;
+    w->icon = strcasestr(a->name, "snake") || strcasestr(a->name, "doom") || strcasestr(a->name, "solitaire") || strcasestr(a->name, "mines") || strcasestr(a->name, "pinball") ? &icon16_game : &icon16_app;
     w->user = a;
     w->task_id = a->id;
     w->on_close = appwin_close;
@@ -689,7 +689,7 @@ void app_sd_rescan(void)
 
 int app_sd_count(void) { return s_sd_n; }
 const char *app_sd_name(int i) { return s_sd_disp[i]; }
-bool app_sd_is_game(int i) { return strcasestr(s_sd_disp[i], "snake") || strcasestr(s_sd_disp[i], "doom") || strcasestr(s_sd_disp[i], "solitaire") || strcasestr(s_sd_disp[i], "mines") || strcasestr(s_sd_disp[i], "game"); }
+bool app_sd_is_game(int i) { return strcasestr(s_sd_disp[i], "snake") || strcasestr(s_sd_disp[i], "doom") || strcasestr(s_sd_disp[i], "solitaire") || strcasestr(s_sd_disp[i], "mines") || strcasestr(s_sd_disp[i], "pinball") || strcasestr(s_sd_disp[i], "game"); }
 void app_launch_sd(int i)
 {
     if (i < 0 || i >= s_sd_n) return;

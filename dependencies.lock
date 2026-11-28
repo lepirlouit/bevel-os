@@ -32,6 +32,20 @@ dependencies:
     - esp32c61
     - esp32p4
     version: 2.1.0
+  espressif/esp_tinyusb:
+    component_hash: 6a50305bc61c7a361da8c0833642be824e92dacb0a6001719a832a4e96e471bf
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    - name: espressif/tinyusb
+      registry_url: https://components.espressif.com
+      require: public
+      version: '>=0.14.2'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.7.6~2
   espressif/led_strip:
     component_hash: 027f68f2b57b0dca1d68dff6cc1139d9093825aa808c2bc3ca42bb2ce530fce9
     dependencies:
@@ -42,14 +56,31 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 3.1.1
+  espressif/tinyusb:
+    component_hash: 95e10bf67a64897daadb95681c032cfbbdc77240931fc23f47709a254a3db290
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    targets:
+    - esp32s2
+    - esp32s3
+    - esp32p4
+    - esp32h4
+    - esp32s31
+    version: 0.21.0~6
   idf:
     source:
       type: idf
     version: 5.5.3
 direct_dependencies:
 - espressif/elf_loader
+- espressif/esp_tinyusb
 - espressif/led_strip
 - idf
-manifest_hash: 385d1d4852c4f22768892d97e5fd10f8474598a20a80c4b25edc5b909a1fa7c3
+manifest_hash: 8edf925fad49bfcd45b20532088f59257a0be14ab57b9840e68ca9c5c12e4f49
 target: esp32s3
 version: 2.0.0

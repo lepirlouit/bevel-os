@@ -46,6 +46,9 @@ static void dump_windows(void *arg)
 // "launch <name> [argument]", e.g. "launch Viewer /disk/Pictures/a.png"
 static void launch_cmd(void *arg)
 {
+    // names may contain spaces ("USB Drive"): the whole line first, then name + argument
+    for (int i = 0; i < os_app_count; i++)
+        if (!strcmp(os_apps[i].name, (char *)arg)) { os_apps[i].launch(NULL); return; }
     char *sp = strchr((char *)arg, ' ');
     if (sp) *sp++ = 0;
     app_launch_name(arg, sp);

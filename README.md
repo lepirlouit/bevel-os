@@ -82,6 +82,12 @@ register 3) and the first one (report on any read) are handled.
   (`tools/flash_retrogo.sh`, the Fri3d `badge_retro-go` release v1.42-4+fri3d). The **Retro-Go**
   desktop icon restarts into it; its **Boot Fri3d App** (START+MENU) comes back to Bevel OS, which
   is the `ota_0` partition it returns to. Games and Retro-Go's settings are on the SD card.
+- **USB Drive**: the desktop icon lends the drive to a computer as a USB stick ("Bevel OS drive"),
+  so programs (`.elf` into `Apps`) and files can be copied without flashing. The drive is unmounted,
+  the USB-C port switches from the serial console to the USB OTG controller (TinyUSB mass storage
+  over the drive's wear-levelled partition), and **Done** restarts the badge, which brings the
+  serial port back and mounts the drive. Eject the stick on the computer before pressing Done.
+  Without it, `python3 tools/bv.py put file /disk/Apps/file` copies a file over the serial port.
 - **Clock**: once Wi-Fi is connected the time is set over the network (SNTP, Belgian time with
   summer time) and the taskbar shows it; until then it shows the uptime.
 

@@ -14,6 +14,7 @@ const app_def_t os_apps[] = {
     {"Tasks",     "T&asks",              &icon16_tasks,    &icon32_tasks,    app_tasks,    APP_IN_PROGRAMS},
     {"Badge",     "&Badge LEDs and Sensors", &icon16_computer, &icon32_computer, app_badge, APP_ON_DESKTOP},
     {"Retro-Go",  "&Retro-Go",           &icon16_game,     &icon32_game,     app_retrogo,  APP_ON_DESKTOP},
+    {"USB Drive", "&USB Drive",          &icon16_drive,    &icon32_drive,    app_usbdrive, APP_ON_DESKTOP},
     {"Help",      "&Help",               &icon16_help,     &icon32_help,     app_help,     APP_ON_DESKTOP},
     {"Benchmark", "&Benchmark",          &icon16_tasks,    &icon32_tasks,    app_bench,    APP_IN_PROGRAMS | APP_ON_DESKTOP},
     {"Gallery",   "&Widget Gallery",     &icon16_app,      &icon32_app,      app_gallery,  APP_IN_PROGRAMS},

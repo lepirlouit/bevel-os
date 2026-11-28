@@ -7,6 +7,11 @@
 #include "apps.h"
 #include "os.h"
 #include "badge_hw.h"
+#include "esp_ota_ops.h"
+#include "esp_system.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 static window_t *s_win;
 static widget_t *s_level, *s_info, *s_swatch, *s_bright, *s_status, *s_rainbow_btn;
@@ -238,4 +243,33 @@ void app_badge(const char *arg)
     apply_leds();
     s_timer = timer_add(100, true, tick, NULL);
     wm_show(w);
+}
+
+// ---------------------------------------------------------------- Retro-Go
+
+// Retro-Go (the badge's emulator collection) lives in its own app partitions beside Bevel OS:
+// "launcher", "retro-core" and "prboom-go" (see partitions.csv). Starting it makes "launcher" the
+// boot partition and restarts; its "Boot Fri3d App" (START+MENU) sets "ota_0", Bevel OS, again.
+void app_retrogo(const char *arg)
+{
+    const esp_partition_t *p = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_ANY, "launcher");
+    esp_app_desc_t desc;
+    if (!p || esp_ota_get_partition_description(p, &desc) != ESP_OK) {
+        msgbox(NULL, "Retro-Go", "Retro-Go is not installed on this badge. See the README: tools/flash_retrogo.sh.", MB_WARN, MB_OK);
+        return;
+    }
+    if (msgbox(NULL, "Retro-Go", "Restart into Retro-Go? To come back, choose \"Boot Fri3d App\" in its menu (START+MENU).",
+               MB_ASK, MB_YESNO) != ID_YES) return;
+    ESP_LOGI("retrogo", "selecting the launcher partition");
+    if (esp_ota_set_boot_partition(p) != ESP_OK) {
+        msgbox(NULL, "Retro-Go", "Could not select Retro-Go's partition.", MB_ERROR, MB_OK);
+        return;
+    }
+    ESP_LOGI("retrogo", "boot partition set; saving settings");
+    os_shutdown_prepare();
+    ESP_LOGI("retrogo", "unmounting");
+    storage_unmount();
+    ESP_LOGI("retrogo", "restarting");
+    vTaskDelay(pdMS_TO_TICKS(50));
+    esp_restart();
 }

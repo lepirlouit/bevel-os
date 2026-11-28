@@ -1,5 +1,16 @@
-# Name,   Type, SubType, Offset,   Size
-nvs,      data, nvs,     0x9000,   0x6000
-phy_init, data, phy,     0xf000,   0x1000
-factory,  app,  factory, 0x10000,  0x300000
-storage,  data, fat,     0x310000, 0xC00000
+# Fri3d Camp 2024 badge, 16 MB flash: Bevel OS and Retro-Go side by side.
+# Bevel OS is "ota_0", the partition Retro-Go's "Boot Fri3d App" (START+MENU) returns to.
+# Retro-Go's apps keep the names and subtypes of the badge's own firmware image; it finds them by name.
+# The OTA subtypes must have no gap: the bootloader picks ota[(seq - 1) % number of OTA partitions],
+# so ota_1 and ota_2 (the badge's second app slot and MicroPython) stay, as small empty slots.
+# Name,      Type, SubType, Offset,   Size
+otadata,     data, ota,     0x9000,   0x2000
+nvs,         data, nvs,     0xb000,   0x5000
+ota_0,       app,  ota_0,   0x10000,  0x300000
+ota_1,       app,  ota_1,   0x310000, 0x10000
+ota_2,       app,  ota_2,   0x320000, 0x10000
+launcher,    app,  ota_3,   0x330000, 0x100000
+retro-core,  app,  ota_4,   0x430000, 0xa0000
+prboom-go,   app,  ota_5,   0x4d0000, 0xe0000
+storage,     data, fat,     0x5b0000, 0x950000
+vfs,         data, fat,     0xf00000, 0x100000

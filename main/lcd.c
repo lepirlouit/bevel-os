@@ -16,6 +16,7 @@
 #include "input.h"
 #include "os.h"
 #include "driver/spi_master.h"
+#include "driver/gpio.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_vendor.h"
 #include "esp_lcd_panel_ops.h"
@@ -25,6 +26,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 
 static const char *TAG = "lcd";
 
@@ -40,6 +42,15 @@ static uint16_t *s_buf[2];
 static int s_buf_i;
 static uint16_t s_lut[64];              // RGB222 -> RGB565, byte-swapped for the wire
 static TaskHandle_t s_task;
+static esp_lcd_panel_io_handle_t s_io;
+
+// The SD card shares the SPI bus. ESP-IDF's own bus lock let an SD command start while a queued
+// display transfer was still on the wire (assert in spi_hal_setup_trans), so the two take turns
+// through this mutex: the display for each batch of updates, until its last pixels have left;
+// the card for each command (storage.c wraps its host's do_transaction).
+static SemaphoreHandle_t s_bus;
+void lcd_bus_lock(void) { if (s_bus) xSemaphoreTake(s_bus, portMAX_DELAY); }
+void lcd_bus_unlock(void) { if (s_bus) xSemaphoreGive(s_bus); }
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 
 // ---- damage from the GUI side (desktop coordinates)
@@ -283,7 +294,11 @@ static void refresh_task(void *arg)
         }
         last_cur = cur;
         if (!nr) continue;
+        lcd_bus_lock();
         for (int i = 0; i < nr; i++) push(&todo[i], &cur, toast_on);
+        // a command waits for the queued colour data to be sent: then the bus is really free
+        esp_lcd_panel_io_tx_param(s_io, 0x00 /* NOP */, NULL, 0);
+        lcd_bus_unlock();
         s_frames++;
     }
 }
@@ -294,6 +309,11 @@ static void refresh_task(void *arg)
 // transfers could leave the refresh task waiting forever for the bus after some seconds.
 static esp_err_t panel_init(void)
 {
+    // The SD card shares this bus: keep its chip select high so it ignores the display's traffic
+    // until (and unless) storage.c takes the card.
+    gpio_config_t cs = {.pin_bit_mask = 1ULL << PIN_SD_CS, .mode = GPIO_MODE_OUTPUT};
+    gpio_config(&cs);
+    gpio_set_level(PIN_SD_CS, 1);
     spi_bus_config_t bus = {
         .mosi_io_num = PIN_SPI_MOSI,
         .miso_io_num = PIN_SPI_MISO,
@@ -316,6 +336,7 @@ static esp_err_t panel_init(void)
         .trans_queue_depth = 4,
     };
     err = esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)LCD_SPI_HOST, &io_cfg, &io);
+    s_io = io;
     if (err != ESP_OK) { ESP_LOGE(TAG, "panel io: %s", esp_err_to_name(err)); return err; }
 
     esp_lcd_panel_dev_config_t pcfg = {
@@ -354,6 +375,7 @@ esp_err_t vga_init(void)
     build_luts();
     s_cur_x = VGA_W / 2; s_cur_y = VGA_H / 2;   // as input.c
     TaskHandle_t t;
+    s_bus = xSemaphoreCreateMutex();
     xTaskCreatePinnedToCore(refresh_entry, "lcd", 6144, xTaskGetCurrentTaskHandle(), 6, &t, REFRESH_CORE);
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     if (s_init_err == ESP_OK) s_task = t;

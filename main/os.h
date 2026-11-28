@@ -35,9 +35,15 @@ bool os_task_kill(int task_id);             // false if task_id is not a loaded 
 
 // storage.c
 #define DISK_ROOT "/disk"
+// The badge's SD card, mounted inside the drive so every program can reach it (Files shows it as a
+// folder "SD" at the top of the drive). ESP-IDF's VFS routes a path to the longest mount prefix.
+#define SD_ROOT DISK_ROOT "/SD"
 bool storage_init(void);
 bool storage_ok(void);
 bool storage_df(uint64_t *total, uint64_t *free_bytes);
+bool storage_sd_mount(void);                 // true if a card is mounted (tries again if not)
+bool storage_sd_ok(void);
+bool storage_df_for(const char *path, uint64_t *total, uint64_t *free_bytes);   // drive or card
 void storage_unmount(void);
 void os_fmt_size(char *buf, int n, uint64_t bytes);
 

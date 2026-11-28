@@ -22,7 +22,7 @@
 // 40 MHz is the safe middle: a full screen takes 28 ms.
 #define LCD_PCLK_HZ  (40 * 1000 * 1000)
 
-// ---- SD card slot (same SPI bus as the display); not used by the OS yet
+// ---- SD card slot (same SPI bus as the display), mounted at /disk/SD
 #define PIN_SD_CS    14
 
 // ---- inputs

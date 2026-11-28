@@ -32,8 +32,10 @@ const char *fs_basename(const char *path)
     return s ? s + 1 : path;
 }
 
-bool fs_exists(const char *path) { struct stat st; return stat(path, &st) == 0; }
-bool fs_is_dir(const char *path) { struct stat st; return stat(path, &st) == 0 && S_ISDIR(st.st_mode); }
+// The SD card's mount point is a directory to us, but FatFs cannot stat the root of a volume.
+static bool is_sd_root(const char *path) { return storage_sd_ok() && (!strcmp(path, SD_ROOT) || !strcmp(path, SD_ROOT "/")); }
+bool fs_exists(const char *path) { struct stat st; return is_sd_root(path) || stat(path, &st) == 0; }
+bool fs_is_dir(const char *path) { struct stat st; return is_sd_root(path) || (stat(path, &st) == 0 && S_ISDIR(st.st_mode)); }
 
 static int ent_cmp(const void *a, const void *b)
 {
@@ -70,6 +72,13 @@ int fs_list(const char *dir, fs_entry_t **out)
         }
     }
     closedir(d);
+    // the card appears as a folder "SD" at the top of the drive
+    if (!strcmp(dir, DISK_ROOT) && storage_sd_ok()) {
+        bool have = false;
+        for (int i = 0; i < n; i++) if (!strcasecmp(list[i].name, "SD")) have = true;
+        fs_entry_t *nl = have ? list : os_grow(list, n * sizeof(fs_entry_t), (n + 1) * sizeof(fs_entry_t));
+        if (!have && nl) { list = nl; memset(&list[n], 0, sizeof(fs_entry_t)); strcpy(list[n].name, "SD"); list[n].is_dir = true; n++; }
+    }
     if (n) qsort(list, n, sizeof(fs_entry_t), ent_cmp);
     *out = list;
     return n;
@@ -77,6 +86,7 @@ int fs_list(const char *dir, fs_entry_t **out)
 
 bool fs_delete(const char *path)
 {
+    if (is_sd_root(path)) return false;   // never empty the whole card by deleting its folder
     if (fs_is_dir(path)) {
         fs_entry_t *list;
         int n = fs_list(path, &list);
@@ -240,7 +250,7 @@ static void files_load(files_t *f, const char *select)
     wm_set_title(f->win, title);
     uint64_t total = 0, fr = 0;
     char a[20] = "?", b[20] = "?", st[96];
-    if (storage_df(&total, &fr)) { os_fmt_size(a, sizeof(a), fr); os_fmt_size(b, sizeof(b), total); }
+    if (storage_df_for(f->dir, &total, &fr)) { os_fmt_size(a, sizeof(a), fr); os_fmt_size(b, sizeof(b), total); }
     snprintf(st, sizeof(st), "%d item%s      %s free of %s", f->n, f->n == 1 ? "" : "s", a, b);
     ui_set_text(f->status, st);
 }

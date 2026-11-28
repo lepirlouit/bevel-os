@@ -29,6 +29,10 @@ void vga_cursor_show(bool on);
 void vga_cursor_get(int *x, int *y, bool *shown);
 void vga_cursor_overlay(uint8_t *dst_fb_copy); // draw the cursor into a copy of the frame (for dumps)
 
+// The SPI bus is shared with the SD card: hold it around anything else that talks on it.
+void lcd_bus_lock(void);
+void lcd_bus_unlock(void);
+
 // A one-line message drawn over the panel (not into the desktop) for about a second.
 void vga_toast(const char *text);
 

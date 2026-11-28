@@ -62,8 +62,10 @@ static const seg_t s_walls[] = {
     {110, 4, 140, 16, 0.5f, 0}, {140, 16, 156, 40, 0.5f, 0}, {156, 40, 156, 186, 0.5f, 0},
     // plunger lane wall and the plunger's resting plate
     {142, 186, 142, 50, 0.4f, 0}, {142, 182, 156, 182, 0.2f, 0},
-    // guides from the walls down to the flippers
-    {6, 140, 42, 163, 0.3f, 0}, {142, 140, 106, 163, 0.3f, 0},
+    // guides from the walls down to the flippers. They run on along the flipper's top surface, past
+    // the pivot and at its resting slope: ending at the pivot left a small V between the guide and
+    // the flipper's rounded end where a slow ball came to rest.
+    {6, 140, 46, 163.3f, 0.3f, 0}, {142, 140, 102, 163.3f, 0.3f, 0},
     // slingshots: the long edge kicks
     {18, 116, 34, 144, 0.6f, 160}, {18, 116, 18, 136, 0.4f, 0}, {18, 136, 34, 144, 0.4f, 0},
     {130, 116, 114, 144, 0.6f, 160}, {130, 116, 130, 136, 0.4f, 0}, {130, 136, 114, 144, 0.4f, 0},
@@ -438,10 +440,10 @@ int app_main(const bevel_api_t *api, const char *arg)
             if (s_on_plunger && s_key_plunger && s_power < 100) s_power += 2.5f;
             for (int k = 0; k < STEPS; k++) physics(DT);
             for (int i = 0; i < 3; i++) if (s_bump_flash[i]) s_bump_flash[i]--;
-            // stuck somewhere (resting on a flipper is fine): a little nudge after 4 s
-            if (s_in_play && bvx * bvx + bvy * bvy < 25 && by < 150) {
+            // stopped somewhere for 2 s: a little nudge (not while a raised flipper holds the ball)
+            if (s_in_play && bvx * bvx + bvy * bvy < 100 && !s_key_l && !s_key_r) {
                 s_still_ms += 16;
-                if (s_still_ms > 4000) { bvy = -150; bvx = (os->random() & 1) ? 60 : -60; s_still_ms = 0; }
+                if (s_still_ms > 2000) { bvy = -120; bvx = bx < 74 ? 50 : -50; s_still_ms = 0; }
             } else s_still_ms = 0;
         }
         draw_table();

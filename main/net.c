@@ -166,7 +166,18 @@ static void boot_task(void *arg)
         }
         free(s);
     }
-    vTaskDelete(NULL);
+    // The driver gives up after a few attempts (network not found: a phone's hotspot switched off
+    // or out of range). As long as a network is wanted, try again every 20 seconds, so the badge
+    // reconnects by itself when the hotspot comes back.
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(20000));
+        if (s_want && s_started && s_state == NET_FAILED) {
+            ESP_LOGI("net", "trying \"%s\" again", s_ssid);
+            s_retries = 0;
+            s_state = NET_CONNECTING;
+            esp_wifi_connect();
+        }
+    }
 }
 
 void net_boot(void)
@@ -174,7 +185,8 @@ void net_boot(void)
     static bool tried;
     if (tried || s_state != NET_OFF) return;
     tried = true;
-    if (fs_exists(WIFI_FILE)) xTaskCreatePinnedToCore(boot_task, "net_boot", 4096, NULL, 2, NULL, SYS_CORE);
+    // connects to the saved network (if any), then keeps retrying while a network is wanted
+    xTaskCreatePinnedToCore(boot_task, "net_boot", 4096, NULL, 2, NULL, SYS_CORE);
 }
 
 // ---------------------------------------------------------------- HTTP

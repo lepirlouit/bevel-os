@@ -6,6 +6,8 @@
 #include "comp.h"
 #include "os.h"
 #include "apps.h"
+#include "net.h"
+#include <time.h>
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -152,6 +154,14 @@ void shell_paint_desktop(gfx_t *g, const rect_t *area)
 
 static void fmt_clock(char *buf, int n)
 {
+    // the time of day once Wi-Fi has set the clock (SNTP), the uptime until then
+    if (net_time_valid()) {
+        time_t now = time(NULL);
+        struct tm t;
+        localtime_r(&now, &t);
+        snprintf(buf, n, "%02d:%02d", t.tm_hour, t.tm_min);
+        return;
+    }
     uint32_t s = os_uptime_ms() / 1000;
     snprintf(buf, n, "%u:%02u:%02u", (unsigned)(s / 3600), (unsigned)(s / 60 % 60), (unsigned)(s % 60));
 }

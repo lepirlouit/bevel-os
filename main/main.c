@@ -93,6 +93,24 @@ bool os_serial_command(const char *cmd, char *arg)
                       (int)((REG_READ(SPI_CMD_REG(2)) & SPI_USR) != 0), (unsigned)REG_READ(SPI_DMA_INT_RAW_REG(2)));
         return true;
     }
+    if (!strcmp(cmd, "wifi")) {
+        // wifi <ssid>|<password>: connect and save, like the Network window (the password is not echoed)
+        char *bar = strrchr(arg, '|');
+        if (!bar) return false;
+        *bar = 0;
+        net_start();
+        net_connect(arg, bar + 1, true);
+        serial_printf("connecting to \"%s\"\n", arg);
+        return true;
+    }
+    if (!strcmp(cmd, "scan")) {
+        static net_ap_t aps[24];
+        net_start();
+        int n = net_scan(aps, 24);
+        for (int i = 0; i < n; i++) serial_printf("ap \"%s\" rssi %d %s\n", aps[i].ssid, aps[i].rssi, aps[i].secure ? "secure" : "open");
+        serial_printf("%d networks\n", n < 0 ? 0 : n);
+        return true;
+    }
     if (!strcmp(cmd, "net")) {
         net_status_t st;
         net_status(&st);

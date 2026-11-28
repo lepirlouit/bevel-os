@@ -10,6 +10,9 @@
 #include "esp_netif.h"
 #include "esp_event.h"
 #include "esp_log.h"
+#include "esp_netif_sntp.h"
+#include <time.h>
+#include <stdlib.h>
 #include "nvs_flash.h"
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
@@ -29,6 +32,9 @@ static bool s_want;     // we want to be connected (retry on drops)
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        wifi_event_sta_disconnected_t *d = data;
+        // 201 = network not found (the badge only sees 2.4 GHz), 15/204 = wrong password
+        ESP_LOGW("net", "disconnected from \"%.32s\": reason %d", (const char *)d->ssid, d->reason);
         s_ip[0] = 0;
         if (s_want && s_retries++ < 6) { s_state = NET_CONNECTING; esp_wifi_connect(); }
         else s_state = s_want ? NET_FAILED : NET_IDLE;
@@ -37,7 +43,21 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         snprintf(s_ip, sizeof(s_ip), IPSTR, IP2STR(&e->ip_info.ip));
         s_retries = 0;
         s_state = NET_CONNECTED;
+        // set the clock from the network (the badge has no battery-backed clock)
+        static bool sntp_on;
+        if (!sntp_on) {
+            esp_sntp_config_t c = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+            sntp_on = esp_netif_sntp_init(&c) == ESP_OK;
+        }
     }
+}
+
+bool net_time_valid(void)
+{
+    time_t now = time(NULL);
+    struct tm t;
+    localtime_r(&now, &t);
+    return t.tm_year + 1900 >= 2025;
 }
 
 bool net_start(void)
@@ -54,6 +74,9 @@ bool net_start(void)
     esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL);
     esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL);
     esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    // Belgian time (Fri3d Camp), summer time from the last Sunday of March to the last of October
+    setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);
+    tzset();
     esp_wifi_set_mode(WIFI_MODE_STA);
     if (esp_wifi_start() != ESP_OK) return false;
     s_started = true;

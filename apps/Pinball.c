@@ -1,6 +1,7 @@
 // Campfire Pinball for Bevel OS: an original pinball table, a night in the woods around a fire.
 //
-// Left flipper: A (Ctrl), Left arrow or Z. Right flipper: B (Space), Right arrow or /.
+// Left flipper: B (Space), Left arrow or Z. Right flipper: A (Ctrl), Right arrow or /.
+// (On the badge B is the left button and A the right one.)
 // Plunger: hold Y (Enter) or Down arrow, release to launch. N or F2: new game, P: pause, Esc: leave.
 // On the Fri3d badge A and B are the flippers in either joystick mode (in pointer mode they are the
 // mouse buttons, which work as flippers too) and Y is the plunger.
@@ -233,7 +234,7 @@ static void draw_panel(void)
     os->text(TW + 8, 88, "Best", BV_FONT_UI, C_DIM);
     put_num(buf, s_best);
     os->text(TW + 8, 100, buf, BV_FONT_BOLD, C_TEXT);
-    os->text(TW + 8, 124, "A / B  flippers", BV_FONT_UI, C_DIM);
+    os->text(TW + 8, 124, "B left  A right", BV_FONT_UI, C_DIM);
     os->text(TW + 8, 138, "Y  hold, launch", BV_FONT_UI, C_DIM);
     os->text(TW + 8, 152, "N new  P pause", BV_FONT_UI, C_DIM);
     os->text(TW + 8, 166, "Esc  quit", BV_FONT_UI, C_DIM);
@@ -383,8 +384,8 @@ static void launch(void)
 static bool key(uint8_t k, bool down)
 {
     switch (k) {
-    case 0xE0: case 0xE4: case BV_K_LEFT: case 0x1D: s_key_l = down; return true;        // Ctrl, Left, Z
-    case BV_K_SPACE: case BV_K_RIGHT: case 0x38: s_key_r = down; return true;            // Space, Right, /
+    case BV_K_SPACE: case BV_K_LEFT: case 0x1D: s_key_l = down; return true;             // Space (B), Left, Z
+    case 0xE0: case 0xE4: case BV_K_RIGHT: case 0x38: s_key_r = down; return true;       // Ctrl (A), Right, /
     case BV_K_ENTER: case BV_K_DOWN:
         if (!down && s_key_plunger) launch();
         s_key_plunger = down;
@@ -427,8 +428,8 @@ int app_main(const bevel_api_t *api, const char *arg)
             }
             if (e.type == BV_MOUSE_DOWN || e.type == BV_MOUSE_UP) {   // mouse buttons work as flippers too
                 bool down = e.type == BV_MOUSE_DOWN;
-                if (e.button == 1) s_key_l = down;
-                if (e.button == 2) s_key_r = down;
+                if (e.button == 2) s_key_l = down;     // B on the badge: the left flipper
+                if (e.button == 1) s_key_r = down;     // A on the badge: the right flipper
             }
         }
         uint32_t now = os->ticks_ms();

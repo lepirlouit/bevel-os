@@ -103,7 +103,7 @@ register 3) and the first one (report on any read) are handled.
 - **Demo3D** (`apps/Demo3D.c`): a lit, spinning torus, cube and gem in software, about 85 fps.
 - **Campfire Pinball** (`apps/Pinball.c`): an original table (fire bumpers, slingshots, three
   lanes for the bonus multiplier, three tent targets, plunger), 60 fps physics with flippers that
-  hand their speed to the ball. A and B are the flippers in either joystick mode, Y the plunger
+  hand their speed to the ball. B (left button) and A (right button) are the left and right flippers in either joystick mode, Y the plunger
   (hold to charge); the best score is kept on the drive.
 
 In keys mode (START) the games play with the joystick, B (Space) and A (Ctrl).

@@ -4,7 +4,8 @@
 // rectangles; each one is painted strip by strip into a 20 KB scratch buffer in internal RAM
 // (fast, and overdraw there is cheap), then copied to PSRAM exactly once, timed so the scan-out
 // is not reading those rows ("beam racing"). That gives flicker-free and tear-free updates with a
-// single framebuffer and the minimum possible PSRAM traffic.
+// single framebuffer and the minimum possible PSRAM traffic. On the Fri3d badge there is no beam
+// (vga_wait_rows returns at once); each flushed rectangle is handed to the panel driver instead.
 #include <string.h>
 #include "comp.h"
 #include "vga.h"
@@ -115,7 +116,8 @@ int IRAM_ATTR comp_flush(void)
             uint32_t t2 = esp_cpu_get_cycle_count();
             uint8_t *d = fb + y * VGA_W + x0;
             const uint8_t *s = s_scratch;
-            if (comp_copy_mode == 1) {
+            // 128-bit copies need 16-byte aligned rows: true at 640 pixels a row, not at 296
+            if (comp_copy_mode == 1 && (VGA_W & 15) == 0) {
                 for (int r = 0; r < rows; r++, d += VGA_W, s += w) pie_copy16(d, s, w >> 4);
             } else {
                 for (int r = 0; r < rows; r++, d += VGA_W, s += w) memcpy(d, s, w);
@@ -127,6 +129,7 @@ int IRAM_ATTR comp_flush(void)
             y += rows;
             first = false;
         }
+        vga_damage(x0, list[i].y, w, list[i].h);   // the panel driver sends what it can see of it
     }
 
     uint32_t work = c_render + c_copy;

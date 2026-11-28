@@ -1,5 +1,6 @@
-// Serial command channel on UART0 (the COM port): framebuffer dumps, input injection, stats and
-// self-tests, so the OS can be driven and checked without anyone at the keyboard.
+// Serial command channel on the badge's USB-C port (the chip's USB-Serial-JTAG, shared with the
+// log console): framebuffer dumps, input injection, stats and self-tests, so the OS can be
+// driven and checked without anyone at the keyboard. (On the VGA original this was UART0.)
 // Commands are text lines; every command ends its output with a line "@@OK" (or "@@ERR ...").
 #include <stdio.h>
 #include <stdarg.h>
@@ -8,9 +9,11 @@
 #include <ctype.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "driver/uart.h"
+#include "driver/usb_serial_jtag.h"
+#include "driver/usb_serial_jtag_vfs.h"
 #include "esp_heap_caps.h"
 #include "esp_system.h"
+#include "soc/rtc_cntl_reg.h"
 #include "esp_timer.h"
 #include "vga.h"
 #include "comp.h"
@@ -20,7 +23,13 @@
 
 static FILE *s_put;   // file being uploaded (putopen / putdata / putclose)
 
-static void out(const char *s) { uart_write_bytes(UART_NUM_0, s, strlen(s)); }
+// Nothing is sent while no computer is attached (the badge on battery), and a short timeout
+// keeps a computer that does not read the port from stalling the caller.
+static void tx(const void *p, size_t n)
+{
+    if (usb_serial_jtag_is_connected()) usb_serial_jtag_write_bytes(p, n, pdMS_TO_TICKS(200));
+}
+static void out(const char *s) { tx(s, strlen(s)); }
 
 void serial_printf(const char *fmt, ...)
 {
@@ -30,7 +39,7 @@ void serial_printf(const char *fmt, ...)
     int n = vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
     if (n > (int)sizeof(buf) - 1) n = sizeof(buf) - 1;
-    uart_write_bytes(UART_NUM_0, buf, n);
+    tx(buf, n);
 }
 
 // Framebuffer as RLE: header "@@FB w h bytes", then (count, value) pairs. Includes the pointer.
@@ -57,9 +66,9 @@ static void dump_fb(void *arg)
         buf[n++] = (uint8_t)run;
         buf[n++] = copy[i];
         i += run;
-        if (n == sizeof(buf)) { uart_write_bytes(UART_NUM_0, buf, n); n = 0; }
+        if (n == sizeof(buf)) { tx(buf, n); n = 0; }
     }
-    if (n) uart_write_bytes(UART_NUM_0, buf, n);
+    if (n) tx(buf, n);
     out("\n@@END\n");
     free(copy);
 }
@@ -196,8 +205,14 @@ static void handle_line(char *line)
         comp_beam_race = atoi(arg);
     } else if (!strcmp(line, "redraw")) {
         ev_call_sync((void (*)(void *))comp_invalidate_all, NULL); settle();
+    } else if (!strcmp(line, "bootloader")) {
+        // Restart into the ROM download mode without the USB reset sequence (which crashes some
+        // laptops' USB controllers); then flash with esptool --before no_reset.
+        out("@@OK\n"); vTaskDelay(pdMS_TO_TICKS(100));
+        REG_WRITE(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT);
+        esp_restart();
     } else if (!strcmp(line, "reboot")) {
-        out("@@OK\n"); uart_wait_tx_done(UART_NUM_0, pdMS_TO_TICKS(100)); esp_restart();
+        out("@@OK\n"); vTaskDelay(pdMS_TO_TICKS(100)); esp_restart();
     } else if (!strcmp(line, "putopen")) {
         if (s_put) fclose(s_put);
         s_put = fopen(arg, "wb");
@@ -224,7 +239,7 @@ static void serial_task(void *unused)
     int n = 0;
     uint8_t c;
     for (;;) {
-        if (uart_read_bytes(UART_NUM_0, &c, 1, portMAX_DELAY) != 1) continue;
+        if (usb_serial_jtag_read_bytes(&c, 1, portMAX_DELAY) != 1) continue;
         if (c == '\r') continue;
         if (c == '\n') {
             line[n] = 0;
@@ -238,6 +253,8 @@ static void serial_task(void *unused)
 
 void serial_start(void)
 {
-    uart_driver_install(UART_NUM_0, 4096, 0, 0, NULL, 0);
+    usb_serial_jtag_driver_config_t cfg = {.tx_buffer_size = 8192, .rx_buffer_size = 4096};
+    usb_serial_jtag_driver_install(&cfg);
+    usb_serial_jtag_vfs_use_driver();   // log output goes through the same driver
     xTaskCreatePinnedToCore(serial_task, "serial", 6144, NULL, 6, NULL, 0);
 }

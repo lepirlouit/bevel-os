@@ -19,14 +19,13 @@
 #include "apps.h"
 #include "fsutil.h"
 #include "net.h"
-#include "usb/usb_host.h"
-#include "soc/usb_dwc_struct.h"
-#include "soc/gpio_reg.h"
-#include "esp_rom_sys.h"
 
 static const char *TAG = "os";
 
-void usb_input_start(void);
+void badge_input_start(void);
+void badge_input_status(void);
+#include "badge_hw.h"
+#include "soc/spi_reg.h"
 void settings_load(void);
 void app_loader_start(void);
 
@@ -45,6 +44,16 @@ static void dump_windows(void *arg)
 }
 
 static void launch_cmd(void *arg) { app_launch_name(arg, NULL); }
+
+static void hwgui_test(void *arg)
+{
+    const char *what = arg;
+    hw_imu_t m; hw_battery_t b;
+    if (!strcmp(what, "imu")) hw_imu_read(&m);
+    else if (!strcmp(what, "bat")) hw_battery_read(&b);
+    else if (!strcmp(what, "led")) { static int k; hw_led_set(k++ % HW_LEDS, 255, 0, 255); hw_led_show(); }
+    else if (!strcmp(what, "status")) hw_status_led(!hw_status_led_get());
+}
 
 bool os_serial_command(const char *cmd, char *arg)
 {
@@ -77,7 +86,11 @@ bool os_serial_command(const char *cmd, char *arg)
         // display timing only: touches no heap, so it cannot disturb what it measures
         vga_stats_t v;
         vga_get_stats(&v, true);
-        serial_printf("vga: fills %u isr_max %u us slack_min %d us late %u\n", (unsigned)v.fills, (unsigned)v.isr_max_us, (int)v.slack_min_us, (unsigned)v.late);
+        extern volatile int lcd_stage; extern volatile int64_t lcd_stage_since;
+        serial_printf("lcd: updates %u chunks %u convert_max %u us | stage %d for %d ms\n", (unsigned)v.frames, (unsigned)v.fills,
+                      (unsigned)v.isr_max_us, lcd_stage, (int)((esp_timer_get_time() - lcd_stage_since) / 1000));
+        serial_printf("spi2: cmd %08x (usr %d) dma_int_raw %08x\n", (unsigned)REG_READ(SPI_CMD_REG(2)),
+                      (int)((REG_READ(SPI_CMD_REG(2)) & SPI_USR) != 0), (unsigned)REG_READ(SPI_DMA_INT_RAW_REG(2)));
         return true;
     }
     if (!strcmp(cmd, "net")) {
@@ -87,50 +100,20 @@ bool os_serial_command(const char *cmd, char *arg)
         return true;
     }
     if (!strcmp(cmd, "browse")) { ev_call((void (*)(void *))app_browser, strdup(arg)); vTaskDelay(pdMS_TO_TICKS(300)); ev_call_sync(NULL, NULL); return true; }
-    if (!strcmp(cmd, "usbport")) {
-        usb_dwc_hprt_reg_t h = USB_DWC.hprt_reg;
-        usb_host_lib_info_t info = {0};
-        usb_host_lib_info(&info);
-        serial_printf("port: power=%d connected=%d enabled=%d D+=%d D-=%d speed=%d devices=%d clients=%d\n", h.prtpwr, h.prtconnsts,
-                      h.prtena, h.prtlnsts & 1, (h.prtlnsts >> 1) & 1, h.prtspd, info.num_devices, info.num_clients);
-        return true;
-    }
-    if (!strcmp(cmd, "usbwd")) { extern volatile int usb_wd_off; usb_wd_off = !atoi(arg); return true; }
-    if (!strcmp(cmd, "usbpins")) {
-        // raw pad levels, independent of the USB controller's own status register
-        int hi19 = 0, hi20 = 0;
-        for (int i = 0; i < 2000; i++) { hi19 += (REG_READ(GPIO_IN_REG) >> 19) & 1; hi20 += (REG_READ(GPIO_IN_REG) >> 20) & 1; esp_rom_delay_us(500); }
-        serial_printf("over 1 s: D- (GPIO19) high %d%%, D+ (GPIO20) high %d%%\n", hi19 / 20, hi20 / 20);
-        return true;
-    }
-    if (!strcmp(cmd, "usbcycle")) { extern volatile int usb_force_cycle; usb_force_cycle = 1; return true; }
-    if (!strcmp(cmd, "usbstat")) { extern int usb_keyboards(void), usb_mice(void); serial_printf("keyboards %d mice %d\n", usb_keyboards(), usb_mice()); return true; }
-    if (!strcmp(cmd, "usblog")) {
-        static const char *const tags[] = {"HUB", "ENUM", "USBH", "USB HOST", "HCD DWC", "EXT_HUB", "EXT_PORT"};
-        for (int i = 0; i < 7; i++) esp_log_level_set(tags[i], atoi(arg) ? ESP_LOG_DEBUG : ESP_LOG_INFO);
-        return true;
-    }
-    if (!strcmp(cmd, "usbdbg")) { extern bool usb_debug; usb_debug = atoi(arg); return true; }
+    if (!strcmp(cmd, "badge")) { badge_input_status(); return true; }
+    if (!strcmp(cmd, "hw")) { hw_status_print(); return true; }
+    if (!strcmp(cmd, "joytrace")) { extern void badge_joy_trace(int n); badge_joy_trace(atoi(arg)); return true; }
+    // hardware tests in the GUI task (as the Badge window does them): imu, bat, led, status
+    if (!strcmp(cmd, "hwgui")) { ev_call_sync(hwgui_test, arg); return true; }
     if (!strcmp(cmd, "exists")) { serial_printf("%s\n", fs_is_dir(arg) ? "dir" : fs_exists(arg) ? "file" : "none"); return true; }
     if (!strcmp(cmd, "rm")) { serial_printf("%s\n", fs_delete(arg) ? "deleted" : "failed"); return true; }
     if (!strcmp(cmd, "launch")) { ev_call(launch_cmd, arg); vTaskDelay(pdMS_TO_TICKS(150)); ev_call_sync(NULL, NULL); return true; }
     return false;
 }
 
-static void vga_start(void *arg)
-{
-    ESP_ERROR_CHECK(vga_init());
-    if (arg) { xTaskNotifyGive((TaskHandle_t)arg); vTaskDelete(NULL); }
-}
-
 static void gui_task(void *unused)
 {
-    if (VGA_ISR_CORE == xPortGetCoreID()) vga_start(NULL);
-    else {
-        // the scan-out interrupt lives on whichever core starts the panel
-        xTaskCreatePinnedToCore(vga_start, "vga_init", 4096, xTaskGetCurrentTaskHandle(), 10, NULL, VGA_ISR_CORE);
-        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-    }
+    ESP_ERROR_CHECK(vga_init());
     storage_init();
     settings_load();
     wm_init();
@@ -152,5 +135,6 @@ void app_main(void)
     input_init();
     serial_start();
     xTaskCreatePinnedToCore(gui_task, "gui", 8192, NULL, 5, NULL, GUI_CORE);
-    usb_input_start();
+    badge_input_start();
+    hw_init();   // after badge_input_start: shares its I2C bus
 }

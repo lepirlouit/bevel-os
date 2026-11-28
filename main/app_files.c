@@ -180,7 +180,7 @@ const bitmap_t *fs_type_icon(const fs_entry_t *e)
     const char *x = fs_ext(e->name);
     if (ext_in(x, "txt md log ini cfg csv c h py sh json")) return &icon16_text;
     if (ext_in(x, "bmp")) return &icon16_image;
-    if (ext_in(x, "elf app")) return strcasestr(e->name, "game") || strcasestr(e->name, "snake") || strcasestr(e->name, "blocks") ? &icon16_game : &icon16_app;
+    if (ext_in(x, "elf app")) return strcasestr(e->name, "game") || strcasestr(e->name, "snake") || strcasestr(e->name, "blocks") || strcasestr(e->name, "solitaire") || strcasestr(e->name, "mines") ? &icon16_game : &icon16_app;
     return &icon16_file;
 }
 
@@ -631,7 +631,7 @@ static bool fdlg_key(window_t *w, const event_t *e)
 bool file_dialog(window_t *owner, bool save, const char *title, char *path, int path_size)
 {
     fdlg_t d = {0};
-    window_t *w = wm_create(title, 400, 284, WIN_DIALOG);
+    window_t *w = wm_create(title, 284, 186, WIN_DIALOG);
     w->owner = owner;
     w->user = &d;
     d.win = w; d.save = save; d.out = path; d.out_size = path_size;
@@ -643,17 +643,17 @@ bool file_dialog(window_t *owner, bool save, const char *title, char *path, int 
     }
     if (!d.dir[0] || !fs_is_dir(d.dir)) strcpy(d.dir, DISK_ROOT "/Documents");
     if (!fs_is_dir(d.dir)) strcpy(d.dir, DISK_ROOT);
-    ui_label(w, 10, 10, 60, 14, save ? "Save in:" : "Look in:");
-    d.where = ui_label(w, 76, 10, 310, 14, "/");
-    d.list = ui_listview(w, 10, 28, 380, 186, fdlg_get);
+    ui_label(w, 6, 6, 52, 14, save ? "Save in:" : "Look in:");
+    d.where = ui_label(w, 58, 6, 220, 14, "/");
+    d.list = ui_listview(w, 6, 22, 272, 110, fdlg_get);
     static const char *const titles[] = {"Name", "Size"};
-    static const int widths[] = {270, 90};
+    static const int widths[] = {196, 70};
     ui_listview_columns(d.list, 2, titles, widths);
     d.list->on_action = fdlg_list_action;
-    ui_label(w, 10, 225, 64, 14, "File &name:");
-    d.field = ui_textfield(w, 76, 222, 314, name, 60);
-    widget_t *ok = ui_button(w, 236, 250, 74, 24, save ? "Save" : "Open", fdlg_ok);
-    widget_t *ca = ui_button(w, 316, 250, 74, 24, "Cancel", fdlg_cancel);
+    ui_label(w, 6, 141, 56, 14, "File &name:");
+    d.field = ui_textfield(w, 64, 138, 214, name, 60);
+    widget_t *ok = ui_button(w, 128, 162, 72, 22, save ? "Save" : "Open", fdlg_ok);
+    widget_t *ca = ui_button(w, 206, 162, 72, 22, "Cancel", fdlg_cancel);
     w->def_btn = ok; w->cancel_btn = ca;
     w->on_key = fdlg_key;
     fdlg_load(&d);

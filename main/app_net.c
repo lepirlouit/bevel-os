@@ -103,21 +103,21 @@ static void on_destroy(window_t *w) { timer_del(s_timer); s_win = NULL; }
 void app_network(const char *arg)
 {
     if (s_win) { wm_activate(s_win); return; }
-    window_t *w = wm_create("Network", 400, 262, WIN_DIALOG);
+    window_t *w = wm_create("Network", 284, 186, WIN_DIALOG);
     w->icon = &icon16_computer;
     s_win = w;
-    s_status = ui_label(w, 10, 10, 380, 14, "");
-    ui_label(w, 10, 32, 200, 14, "&Networks in range:");
-    s_list = ui_listview(w, 10, 48, 380, 170, net_get);
+    s_status = ui_label(w, 6, 4, 272, 14, "");
+    ui_label(w, 6, 22, 200, 14, "&Networks in range:");
+    s_list = ui_listview(w, 6, 38, 272, 118, net_get);
     static const char *const titles[] = {"Name", "Signal", "Security"};
-    static const int widths[] = {220, 70, 80};
+    static const int widths[] = {140, 56, 70};
     ui_listview_columns(s_list, 3, titles, widths);
     ui_listview_set_count(s_list, s_nap > 0 ? s_nap : 0);
     s_list->on_action = list_action;
-    s_scan_btn = ui_button(w, 10, 228, 70, 24, "&Scan", do_scan);
-    ui_button(w, 86, 228, 80, 24, "&Connect", do_connect);
-    ui_button(w, 172, 228, 90, 24, "&Disconnect", do_disconnect);
-    widget_t *c = ui_button(w, 316, 228, 74, 24, "Close", do_close);
+    s_scan_btn = ui_button(w, 6, 162, 52, 22, "&Scan", do_scan);
+    ui_button(w, 62, 162, 66, 22, "&Connect", do_connect);
+    ui_button(w, 132, 162, 82, 22, "&Disconnect", do_disconnect);
+    widget_t *c = ui_button(w, 218, 162, 60, 22, "Close", do_close);
     w->cancel_btn = c;
     w->on_destroy = on_destroy;
     w->focus = s_list;

@@ -11,7 +11,7 @@ typedef struct window window_t;
 typedef struct widget widget_t;
 
 // ------------------------------------------------------------------ metrics
-#define TASKBAR_H   28
+#define TASKBAR_H   24      // 28 on the 640x480 VGA original
 #define TITLE_H     18
 #define MENUBAR_H   19
 #define BORDER_W    4       // outer frame thickness
@@ -248,7 +248,12 @@ void shell_focus_desktop(void);
 bool shell_has_focus(void);                                    // desktop or taskbar has the keyboard
 void shell_open_start_menu(void);
 void shell_shutdown_dialog(void);
-extern uint8_t shell_desktop_color;
+extern uint8_t shell_desktop_color;          // RGB222, or SHELL_WALLPAPER
+#define SHELL_WALLPAPER 0xFF                   // the "Hill" picture instead of a colour
+void wallpaper_init(void);
+bool wallpaper_ready(void);
+void wallpaper_paint(gfx_t *g);
+void wallpaper_preview(gfx_t *g, int x, int y, int w, int h);
 
 // Menu internals used by wm.c
 void menu_paint(gfx_t *g, const rect_t *area);

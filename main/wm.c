@@ -405,8 +405,8 @@ window_t *wm_create(const char *title, int cw, int ch, uint16_t flags)
         w->r.x = (VGA_W - w->r.w) / 2;
         w->r.y = (DESK_H - w->r.h) / 2;
     } else {
-        w->r.x = 30 + (cascade % 6) * 22;
-        w->r.y = 16 + (cascade % 6) * 22;
+        w->r.x = 8 + (cascade % 5) * 10;
+        w->r.y = 4 + (cascade % 5) * 10;
         cascade++;
         if (w->r.x + w->r.w > VGA_W) w->r.x = VGA_W - w->r.w;
         if (w->r.y + w->r.h > DESK_H) w->r.y = DESK_H - w->r.h;
@@ -425,6 +425,14 @@ void wm_set_menubar(window_t *w, const menu_item_t *bar)
 
 void wm_show(window_t *w)
 {
+    // The windows were laid out for 640x480; on the badge's 296x240 screen a window that does not
+    // fit is cut to the desktop here (after any menu bar was added) and on_resize lays it out again.
+    if (w->r.w > VGA_W) w->r.w = VGA_W;
+    if (w->r.h > DESK_H) w->r.h = DESK_H;
+    if (w->r.x + w->r.w > VGA_W) w->r.x = VGA_W - w->r.w;
+    if (w->r.y + w->r.h > DESK_H) w->r.y = DESK_H - w->r.h;
+    if (w->r.x < 0) w->r.x = 0;
+    if (w->r.y < 0) w->r.y = 0;
     // a menu bar set after wm_create changes the frame height: keep the client size
     w->flags &= ~WIN_HIDDEN;
     if (w->on_resize) w->on_resize(w);

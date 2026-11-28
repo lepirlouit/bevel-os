@@ -40,9 +40,9 @@ int msgbox(window_t *owner, const char *title, const char *text, int icon, int b
         [MB_YESNOCANCEL] = {{"&Yes", ID_YES}, {"&No", ID_NO}, {"Cancel", ID_CANCEL}},
     };
     int lines, tw;
-    char *wrapped = wrap_text(text, 300, &lines, &tw);
+    char *wrapped = wrap_text(text, 204, &lines, &tw);   // 300 on the 640x480 VGA original
     int nb = buttons == MB_OK ? 1 : buttons == MB_YESNOCANCEL ? 3 : 2;
-    int bw = 78, gap = 8;
+    int bw = 72, gap = 6;
     int cw = 60 + tw + 16;
     if (cw < nb * (bw + gap) + 24) cw = nb * (bw + gap) + 24;
     if (cw < 200) cw = 200;
@@ -90,16 +90,16 @@ bool inputbox_password(window_t *owner, const char *title, const char *prompt, c
 
 bool inputbox(window_t *owner, const char *title, const char *prompt, char *buf, int buf_size)
 {
-    window_t *d = wm_create(title, 300, 104, WIN_DIALOG);
+    window_t *d = wm_create(title, 280, 100, WIN_DIALOG);
     d->owner = owner;
     input_ctx_t ctx = {NULL, buf, buf_size};
     d->user = &ctx;
-    ui_label(d, 12, 12, 276, 14, prompt);
-    ctx.field = ui_textfield(d, 12, 32, 276, buf, buf_size - 1);
+    ui_label(d, 10, 10, 260, 14, prompt);
+    ctx.field = ui_textfield(d, 10, 30, 260, buf, buf_size - 1);
     if (s_input_mask) ui_textfield_mask(ctx.field, true);
-    widget_t *ok = ui_button(d, 124, 68, 78, 24, "OK", input_btn);
+    widget_t *ok = ui_button(d, 120, 66, 72, 22, "OK", input_btn);
     ok->id = ID_OK;
-    widget_t *ca = ui_button(d, 210, 68, 78, 24, "Cancel", input_btn);
+    widget_t *ca = ui_button(d, 198, 66, 72, 22, "Cancel", input_btn);
     ca->id = ID_CANCEL;
     d->def_btn = ok; d->cancel_btn = ca;
     d->focus = ctx.field;

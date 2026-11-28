@@ -18,6 +18,7 @@
 #define SETTINGS_FILE DISK_ROOT "/System/settings.ini"
 
 static const struct { const char *name; uint8_t color; } s_colors[] = {
+    {"Hill (picture)", SHELL_WALLPAPER},
     {"Teal", RGB222(0, 2, 2)}, {"Navy", RGB222(0, 0, 2)}, {"Slate", RGB222(1, 1, 2)}, {"Forest", RGB222(0, 1, 0)},
     {"Plum", RGB222(1, 0, 1)}, {"Maroon", RGB222(1, 0, 0)}, {"Olive", RGB222(1, 1, 0)}, {"Storm", RGB222(0, 1, 1)},
     {"Grey", RGB222(1, 1, 1)}, {"Black", RGB222(0, 0, 0)}, {"Sky", RGB222(1, 2, 3)}, {"Sand", RGB222(2, 2, 1)},
@@ -34,7 +35,7 @@ void settings_load(void)
         if (!eq) continue;
         *eq = 0;
         int v = atoi(eq + 1);
-        if (!strcmp(line, "desktop") && v >= 0 && v < 64) shell_desktop_color = v;
+        if (!strcmp(line, "desktop") && ((v >= 0 && v < 64) || v == SHELL_WALLPAPER)) shell_desktop_color = v;
         else if (!strcmp(line, "mouse_speed") && v >= 1 && v <= 10) input_mouse_speed = v;
         else if (!strcmp(line, "repeat_delay") && v >= 100 && v <= 1000) input_repeat_delay = v;
         else if (!strcmp(line, "repeat_rate") && v >= 2 && v <= 50) input_repeat_rate = v;
@@ -72,10 +73,10 @@ static void set_apply(widget_t *w, int code)
 
 static void swatch_paint(widget_t *w, gfx_t *g)
 {
-    gfx_fill(g, 0, 0, w->r.w, w->r.h, shell_desktop_color);
+    if (shell_desktop_color == SHELL_WALLPAPER && wallpaper_ready()) wallpaper_preview(g, 0, 0, w->r.w, w->r.h);
+    else gfx_fill(g, 0, 0, w->r.w, w->r.h, shell_desktop_color == SHELL_WALLPAPER ? C_TEAL : shell_desktop_color);
     ui_draw_sunken(g, 0, 0, w->r.w, w->r.h);
-    gfx_bitmap(g, (w->r.w - 32) / 2, 8, &icon32_folder);
-    gfx_text(g, (w->r.w - gfx_text_w("Folder", -1, FONT_UI)) / 2, 44, "Folder", -1, FONT_UI, C_WHITE);
+    gfx_bitmap(g, (w->r.w - 32) / 2, 5, &icon32_folder);
 }
 static const canvas_ops_t swatch_ops = {swatch_paint, NULL, NULL};
 
@@ -102,41 +103,33 @@ static void set_destroy(window_t *w) { s_set = NULL; }
 void app_settings(const char *arg)
 {
     if (s_set) { wm_activate(s_set); return; }
-    window_t *w = wm_create("Settings", 400, 292, WIN_DIALOG);
+    window_t *w = wm_create("Settings", 284, 186, WIN_DIALOG);
     w->icon = &icon16_settings;
     s_set = w;
     s_sd.old_color = shell_desktop_color; s_sd.old_speed = input_mouse_speed;
     s_sd.old_delay = input_repeat_delay; s_sd.old_rate = input_repeat_rate;
 
-    ui_groupbox(w, 10, 8, 380, 124, "Desktop");
-    ui_label(w, 22, 28, 100, 14, "&Colour:");
-    s_sd.colors = ui_listview(w, 22, 44, 180, 78, colors_get);
+    ui_groupbox(w, 4, 2, 276, 76, "Desktop");
+    ui_label(w, 12, 16, 100, 14, "&Picture or colour:");
+    s_sd.colors = ui_listview(w, 12, 30, 140, 42, colors_get);
     ui_listview_set_count(s_sd.colors, NCOLORS);
     for (int i = 0; i < NCOLORS; i++) if (s_colors[i].color == shell_desktop_color) ui_listview_select(s_sd.colors, i);
     s_sd.colors->on_action = set_apply;
-    ui_canvas(w, 230, 44, 140, 78, &swatch_ops, false);
+    ui_canvas(w, 158, 30, 114, 42, &swatch_ops, false);
 
-    ui_groupbox(w, 10, 138, 380, 46, "Mouse");
-    ui_label(w, 22, 160, 100, 14, "Pointer &speed:");
-    ui_label(w, 122, 160, 30, 14, "Slow");
-    s_sd.speed = ui_slider(w, 152, 154, 190, 1, 10, input_mouse_speed);
+    ui_groupbox(w, 4, 80, 276, 78, "Pointer and keys");
+    ui_label(w, 12, 98, 90, 14, "Pointer &speed:");
+    s_sd.speed = ui_slider(w, 104, 92, 168, 1, 10, input_mouse_speed);
     s_sd.speed->on_action = set_apply;
-    ui_label(w, 350, 160, 30, 14, "Fast");
-
-    ui_groupbox(w, 10, 190, 380, 64, "Keyboard");
-    ui_label(w, 22, 210, 100, 14, "Repeat &delay:");
-    ui_label(w, 122, 210, 30, 14, "Short");
-    s_sd.delay = ui_slider(w, 152, 204, 190, 1, 8, (input_repeat_delay - 100) / 100);
+    ui_label(w, 12, 118, 90, 14, "Repeat &delay:");
+    s_sd.delay = ui_slider(w, 104, 112, 168, 1, 8, (input_repeat_delay - 100) / 100);
     s_sd.delay->on_action = set_apply;
-    ui_label(w, 350, 210, 30, 14, "Long");
-    ui_label(w, 22, 232, 100, 14, "Repeat &rate:");
-    ui_label(w, 122, 232, 30, 14, "Slow");
-    s_sd.rate = ui_slider(w, 152, 226, 190, 1, 8, input_repeat_rate / 5);
+    ui_label(w, 12, 138, 90, 14, "Repeat &rate:");
+    s_sd.rate = ui_slider(w, 104, 132, 168, 1, 8, input_repeat_rate / 5);
     s_sd.rate->on_action = set_apply;
-    ui_label(w, 350, 232, 30, 14, "Fast");
 
-    widget_t *ok = ui_button(w, 228, 260, 78, 24, "OK", set_ok);
-    widget_t *ca = ui_button(w, 312, 260, 78, 24, "Cancel", set_cancel);
+    widget_t *ok = ui_button(w, 128, 162, 72, 22, "OK", set_ok);
+    widget_t *ca = ui_button(w, 206, 162, 74, 22, "Cancel", set_cancel);
     w->def_btn = ok; w->cancel_btn = ca;
     w->on_close = set_close;
     w->on_destroy = set_destroy;
@@ -361,8 +354,8 @@ void app_viewer(const char *arg)
 
 // ================================================================ terminal
 
-#define T_COLS 72
-#define T_ROWS 22
+#define T_COLS 35   // 72 x 22 on the 640x480 VGA original
+#define T_ROWS 11
 #define T_HIST 200
 typedef struct {
     window_t *win;

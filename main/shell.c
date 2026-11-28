@@ -10,14 +10,14 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-uint8_t shell_desktop_color = C_TEAL;
+uint8_t shell_desktop_color = SHELL_WALLPAPER;
 
 enum { SF_NONE, SF_DESKTOP, SF_TASKBAR };
 static int s_focus = SF_DESKTOP;
 
 // ---- desktop icons
-#define CELL_W 78
-#define CELL_H 66
+#define CELL_W 72      // 296x240 screen: 4 columns of 3 icons
+#define CELL_H 62
 #define ICONS_PER_COL ((DESK_H - 8) / CELL_H)
 static int s_desk_apps[16];     // indices into os_apps
 static int s_desk_n;
@@ -25,9 +25,9 @@ static int s_desk_sel;
 
 // ---- taskbar
 #define START_X 2
-#define START_W 70
-#define TB_BTN_X 78
-#define CLOCK_W 74
+#define START_W 62
+#define TB_BTN_X 67
+#define CLOCK_W 50
 #define MAX_TASKS 16
 static window_t *s_tasks[MAX_TASKS];
 static int s_ntasks;
@@ -126,7 +126,8 @@ static void task_btn_rect(int i, rect_t *r)
 
 void shell_paint_desktop(gfx_t *g, const rect_t *area)
 {
-    gfx_fill(g, 0, 0, VGA_W, DESK_H, shell_desktop_color);
+    if (shell_desktop_color == SHELL_WALLPAPER && wallpaper_ready()) wallpaper_paint(g);
+    else gfx_fill(g, 0, 0, VGA_W, DESK_H, shell_desktop_color == SHELL_WALLPAPER ? C_TEAL : shell_desktop_color);
     for (int i = 0; i < s_desk_n; i++) {
         rect_t r;
         desk_cell(i, &r);
@@ -136,7 +137,7 @@ void shell_paint_desktop(gfx_t *g, const rect_t *area)
         int ix = r.x + (CELL_W - 32) / 2;
         if (sel) gfx_bitmap_tint(g, ix, r.y + 2, a->icon32, C_SEL); else gfx_bitmap(g, ix, r.y + 2, a->icon32);
         int tw = gfx_text_w(a->name, -1, FONT_UI);
-        int tx = r.x + (CELL_W - tw) / 2, ty = r.y + 38;
+        int tx = r.x + (CELL_W - tw) / 2, ty = r.y + 36;
         if (sel) {
             gfx_fill(g, tx - 3, ty - 2, tw + 5, FONT_UI_H + 3, C_SEL);
             gfx_dotted(g, tx - 3, ty - 2, tw + 5, FONT_UI_H + 3, C_YELLOW);
@@ -166,8 +167,8 @@ void shell_paint_taskbar(gfx_t *g, const rect_t *area)
     bool pressed = s_start_open && menu_is_open();
     if (pressed) ui_draw_pressed(g, START_X, by, START_W, bh); else ui_draw_raised(g, START_X, by, START_W, bh);
     int o = pressed ? 1 : 0;
-    gfx_bitmap(g, START_X + 5 + o, by + 3 + o, &icon16_logo);
-    gfx_label(g, START_X + 25 + o, by + 5 + o, "&Bevel", FONT_UI_BOLD, C_TEXT, false);
+    gfx_bitmap(g, START_X + 4 + o, by + 1 + o, &icon16_logo);
+    gfx_label(g, START_X + 23 + o, by + 3 + o, "&Bevel", FONT_UI_BOLD, C_TEXT, false);
     if (tb_focus && s_tb_sel == 0) gfx_dotted(g, START_X + 3, by + 3, START_W - 6, bh - 6, C_BLACK);
     // window buttons
     window_t *active = wm_active();
@@ -181,7 +182,7 @@ void shell_paint_taskbar(gfx_t *g, const rect_t *area)
         gfx_state_t st;
         gfx_save(g, &st);
         if (gfx_clip(g, r.x + 3, r.y + 2, r.w - 6, r.h - 4)) {
-            int tx = r.x + 5 + (act ? 1 : 0), ty = r.y + 5 + (act ? 1 : 0);
+            int tx = r.x + 5 + (act ? 1 : 0), ty = r.y + 3 + (act ? 1 : 0);
             if (w->icon) { gfx_bitmap(g, tx - 1, ty - 2, w->icon); tx += 19; }
             gfx_text(g, tx, ty, w->title, -1, act ? FONT_UI_BOLD : FONT_UI, C_TEXT);
         }
@@ -193,13 +194,13 @@ void shell_paint_taskbar(gfx_t *g, const rect_t *area)
     gfx_bevel(g, cx, by, CLOCK_W, bh, C_SHADOW, C_HILIGHT);
     char buf[16];
     fmt_clock(buf, sizeof(buf));
-    gfx_text(g, cx + (CLOCK_W - gfx_text_w(buf, -1, FONT_UI)) / 2, by + 5, buf, -1, FONT_UI, C_TEXT);
+    gfx_text(g, cx + (CLOCK_W - gfx_text_w(buf, -1, FONT_UI)) / 2, by + 3, buf, -1, FONT_UI, C_TEXT);
 }
 
 void shell_paint_overlay(gfx_t *g, const rect_t *area)
 {
     if (!s_switching) return;
-    int w = 300, h = 34 + s_sw_n * 22;
+    int w = 260, h = 34 + s_sw_n * 22;
     int x = (VGA_W - w) / 2, y = (DESK_H - h) / 2;
     gfx_fill(g, x, y, w, h, C_FACE);
     ui_draw_raised(g, x, y, w, h);
@@ -219,7 +220,7 @@ void shell_paint_overlay(gfx_t *g, const rect_t *area)
 
 static void inval_switcher(void)
 {
-    int w = 300, h = 34 + s_sw_n * 22;
+    int w = 260, h = 34 + s_sw_n * 22;
     comp_invalidate((VGA_W - w) / 2, (DESK_H - h) / 2, w, h);
 }
 
@@ -280,10 +281,13 @@ static void halt_screen(void)
     gfx_init(&g, fb, VGA_W, 0, 0, VGA_W, VGA_H);
     gfx_fill(&g, 0, 0, VGA_W, VGA_H, C_BLACK);
     const char *m1 = OS_NAME " has shut down.";
-    const char *m2 = "It is safe to unplug it. Press any key to start again.";
-    gfx_bitmap(&g, (VGA_W - 32) / 2, 180, &icon32_logo);
-    gfx_text(&g, (VGA_W - gfx_text_w(m1, -1, FONT_UI_BOLD)) / 2, 226, m1, -1, FONT_UI_BOLD, C_ORANGE);
-    gfx_text(&g, (VGA_W - gfx_text_w(m2, -1, FONT_UI)) / 2, 246, m2, -1, FONT_UI, C_GREY);
+    const char *m2 = "It is safe to unplug it.", *m3 = "Press any button to start again.";
+    int y = VGA_H / 2 - 44;
+    gfx_bitmap(&g, (VGA_W - 32) / 2, y, &icon32_logo);
+    gfx_text(&g, (VGA_W - gfx_text_w(m1, -1, FONT_UI_BOLD)) / 2, y + 46, m1, -1, FONT_UI_BOLD, C_ORANGE);
+    gfx_text(&g, (VGA_W - gfx_text_w(m2, -1, FONT_UI)) / 2, y + 66, m2, -1, FONT_UI, C_GREY);
+    gfx_text(&g, (VGA_W - gfx_text_w(m3, -1, FONT_UI)) / 2, y + 82, m3, -1, FONT_UI, C_GREY);
+    vga_damage(0, 0, VGA_W, VGA_H);
 }
 
 static void sd_btn(widget_t *w, int code) { wm_end_modal(w->win, w->id); }
@@ -296,7 +300,7 @@ void shell_shutdown_dialog(void)
     window_t *d = wm_create("Shut Down " OS_NAME, 280, 126, WIN_DIALOG);
     d->icon = &icon16_shutdown;
     ui_icon(d, 14, 14, &icon32_shutdown);
-    ui_label(d, 60, 12, 200, 14, "What do you want the computer to do?");
+    ui_label(d, 60, 12, 214, 14, "What should the badge do?");
     widget_t *r1 = ui_radio(d, 60, 34, 200, "&Restart", 1, true);
     ui_radio(d, 60, 54, 200, "&Shut down", 1, false);
     widget_t *ok = ui_button(d, 104, 92, 78, 24, "OK", sd_btn);
@@ -527,6 +531,7 @@ static void clock_tick(void *arg)
 
 void shell_init(void)
 {
+    wallpaper_init();
     s_desk_n = 0;
     for (int i = 0; i < os_app_count && s_desk_n < 16; i++) {
         if (os_apps[i].flags & APP_ON_DESKTOP) s_desk_apps[s_desk_n++] = i;

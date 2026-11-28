@@ -6,8 +6,8 @@
 #include "comp.h"
 
 #define MAX_LEVELS 4
-#define ITEM_H 20
-#define SEP_H 8
+#define ITEM_H 18      // 20 and 8 on the 640x480 VGA original
+#define SEP_H 6
 #define ICON_COL 24
 
 typedef struct { const menu_item_t *items; int n; rect_t r; int sel; bool has_icons; } level_t;
@@ -344,8 +344,8 @@ void menu_paint(gfx_t *g, const rect_t *area)
         for (int i = 0; i < l->n; i++) {
             const menu_item_t *it = &l->items[i];
             if (is_sep(it)) {
-                gfx_hline(g, l->r.x + 4, y + 3, l->r.w - 8, C_SHADOW);
-                gfx_hline(g, l->r.x + 4, y + 4, l->r.w - 8, C_HILIGHT);
+                gfx_hline(g, l->r.x + 4, y + 2, l->r.w - 8, C_SHADOW);
+                gfx_hline(g, l->r.x + 4, y + 3, l->r.w - 8, C_HILIGHT);
                 y += SEP_H;
                 continue;
             }
@@ -356,13 +356,13 @@ void menu_paint(gfx_t *g, const rect_t *area)
             char text[64];
             const char *accel;
             split_label(it->label, text, sizeof(text), &accel);
-            if (it->icon) gfx_bitmap(g, l->r.x + 6, y + 2, it->icon);
-            else if (fl & MI_CHECKED) gfx_glyph16(g, l->r.x + 8, y + 7, g_check, 7, 7, fg);
-            else if (fl & MI_RADIO) gfx_glyph16(g, l->r.x + 9, y + 8, g_dot, 5, 5, fg);
-            if (dis && !sel) gfx_label(g, tx + 1, y + 5, text, FONT_UI, C_HILIGHT, true);
-            gfx_label(g, tx, y + 4, text, FONT_UI, fg, true);
-            if (accel) gfx_text(g, l->r.x + l->r.w - 10 - gfx_text_w(accel, -1, FONT_UI) - (it->sub ? 12 : 0), y + 4, accel, -1, FONT_UI, fg);
-            if (it->sub) gfx_glyph16(g, l->r.x + l->r.w - 12, y + 7, g_sub_arrow, 4, 7, fg);
+            if (it->icon) gfx_bitmap(g, l->r.x + 6, y + 1, it->icon);
+            else if (fl & MI_CHECKED) gfx_glyph16(g, l->r.x + 8, y + 6, g_check, 7, 7, fg);
+            else if (fl & MI_RADIO) gfx_glyph16(g, l->r.x + 9, y + 7, g_dot, 5, 5, fg);
+            if (dis && !sel) gfx_label(g, tx + 1, y + 4, text, FONT_UI, C_HILIGHT, true);
+            gfx_label(g, tx, y + 3, text, FONT_UI, fg, true);
+            if (accel) gfx_text(g, l->r.x + l->r.w - 10 - gfx_text_w(accel, -1, FONT_UI) - (it->sub ? 12 : 0), y + 3, accel, -1, FONT_UI, fg);
+            if (it->sub) gfx_glyph16(g, l->r.x + l->r.w - 12, y + 6, g_sub_arrow, 4, 7, fg);
             y += ITEM_H;
         }
     }

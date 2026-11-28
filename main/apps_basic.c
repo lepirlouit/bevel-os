@@ -22,10 +22,10 @@ static void sys_paint(widget_t *w, gfx_t *g)
 {
     char line[96];
     int y = 0;
-    gfx_bitmap(g, 4, 2, &icon32_logo);
-    gfx_text(g, 48, 4, OS_NAME " " OS_VERSION, -1, FONT_UI_BOLD, C_TEXT);
-    gfx_text(g, 48, 20, "A small desktop OS for the ESP32-S3", -1, FONT_UI, C_TEXT);
-    y = 46;
+    gfx_bitmap(g, 2, 0, &icon32_logo);
+    gfx_text(g, 40, 2, OS_NAME " " OS_VERSION, -1, FONT_UI_BOLD, C_TEXT);
+    gfx_text(g, 40, 17, BOARD_NAME, -1, FONT_UI, C_TEXT);
+    y = 38;
     ui_draw_groove(g, 0, y - 6, w->r.w, 2);
     esp_chip_info_t chip;
     esp_chip_info(&chip);
@@ -35,21 +35,20 @@ static void sys_paint(widget_t *w, gfx_t *g)
     const char *labels[10];
     char vals[10][64];
     int n = 0;
-    labels[n] = "Processor:"; snprintf(vals[n++], 64, "ESP32-S3 rev %d.%d, %d cores at 240 MHz", chip.revision / 100, chip.revision % 100, chip.cores);
-    labels[n] = "Memory:"; snprintf(vals[n++], 64, "%u KB free of %u KB internal RAM",
+    labels[n] = "CPU:"; snprintf(vals[n++], 64, "ESP32-S3 v%d.%d, %d x 240 MHz", chip.revision / 100, chip.revision % 100, chip.cores);
+    labels[n] = "RAM:"; snprintf(vals[n++], 64, "%u of %u KB free",
         (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024), (unsigned)(heap_caps_get_total_size(MALLOC_CAP_INTERNAL) / 1024));
-    labels[n] = "External memory:"; snprintf(vals[n++], 64, "%u KB free of %u KB PSRAM",
+    labels[n] = "PSRAM:"; snprintf(vals[n++], 64, "%u of %u KB free",
         (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), (unsigned)(esp_psram_get_size() / 1024));
     labels[n] = "Flash:"; snprintf(vals[n++], 64, "%u MB", (unsigned)(flash >> 20));
     labels[n] = "Drive:"; os_sd_summary(vals[n++], 64);
-    labels[n] = "Display:"; snprintf(vals[n++], 64, "640 x 480, 64 colours, 60 Hz VGA");
+    labels[n] = "Display:"; snprintf(vals[n++], 64, "%d x %d, 64 colours", LCD_W, LCD_H);
     labels[n] = "Uptime:"; snprintf(vals[n++], 64, "%u:%02u:%02u", (unsigned)(up / 3600), (unsigned)(up / 60 % 60), (unsigned)(up % 60));
-    labels[n] = "Screen updates:"; snprintf(vals[n++], 64, "%u per second", (unsigned)wm_fps());
-    labels[n] = "Scan-out:"; snprintf(vals[n++], 64, "%u.%u us per fill, slack %d us, %u late",
-        (unsigned)(s_sys_vga.isr_avg_us10 / 10), (unsigned)(s_sys_vga.isr_avg_us10 % 10), (int)s_sys_vga.slack_min_us, (unsigned)s_sys_vga.late);
-    for (int i = 0; i < n; i++, y += 16) {
-        gfx_text(g, 4, y, labels[i], -1, FONT_UI, C_TEXT);
-        gfx_text(g, 124, y, vals[i], -1, FONT_UI, C_NAVY);
+    labels[n] = "Redraws:"; snprintf(vals[n++], 64, "%u per second", (unsigned)wm_fps());
+    labels[n] = "Panel:"; snprintf(vals[n++], 64, "%u updates per second", (unsigned)s_sys_vga.frames);
+    for (int i = 0; i < n; i++, y += 12) {
+        gfx_text(g, 2, y, labels[i], -1, FONT_UI, C_TEXT);
+        gfx_text(g, 58, y, vals[i], -1, FONT_UI, C_NAVY);
     }
     (void)line;
 }
@@ -67,11 +66,11 @@ static void sys_ok(widget_t *w, int code) { wm_close(w->win); }
 void app_system(const char *arg)
 {
     if (s_sys) { wm_activate(s_sys); return; }
-    window_t *w = wm_create("System", 360, 240, 0);
+    window_t *w = wm_create("System", 284, 184, 0);
     w->icon = &icon16_computer;
     w->task_id = 0;
-    ui_canvas(w, 12, 10, 336, 190, &sys_ops, false);
-    widget_t *ok = ui_button(w, 270, 206, 78, 24, "OK", sys_ok);
+    ui_canvas(w, 4, 4, 276, 154, &sys_ops, false);
+    widget_t *ok = ui_button(w, 208, 160, 72, 22, "OK", sys_ok);
     w->def_btn = ok; w->cancel_btn = ok;
     w->on_destroy = sys_destroy;
     s_sys = w;
@@ -142,17 +141,17 @@ static void tl_destroy(window_t *w) { timer_del(s_tl_timer); s_tl = NULL; }
 void app_tasks(const char *arg)
 {
     if (s_tl) { wm_activate(s_tl); return; }
-    window_t *w = wm_create("Tasks", 380, 250, WIN_DIALOG);
+    window_t *w = wm_create("Tasks", 284, 184, WIN_DIALOG);
     w->icon = &icon16_tasks;
-    ui_label(w, 10, 8, 360, 14, "&Running tasks:");
-    s_tl_list = ui_listview(w, 10, 26, 360, 180, tl_get);
+    ui_label(w, 6, 4, 272, 14, "&Running tasks:");
+    s_tl_list = ui_listview(w, 6, 20, 272, 132, tl_get);
     static const char *const titles[] = {"Task", "Status", "Memory"};
-    static const int widths[] = {190, 100, 66};
+    static const int widths[] = {128, 76, 62};
     ui_listview_columns(s_tl_list, 3, titles, widths);
     s_tl_list->on_action = tl_list_action;
-    ui_button(w, 10, 216, 90, 24, "&Switch To", tl_switch);
-    ui_button(w, 108, 216, 90, 24, "&End Task", tl_end);
-    widget_t *c = ui_button(w, 292, 216, 78, 24, "Close", tl_close);
+    ui_button(w, 6, 158, 82, 22, "&Switch To", tl_switch);
+    ui_button(w, 92, 158, 82, 22, "&End Task", tl_end);
+    widget_t *c = ui_button(w, 206, 158, 72, 22, "Close", tl_close);
     w->cancel_btn = c;
     w->on_destroy = tl_destroy;
     s_tl = w;
@@ -167,6 +166,16 @@ void app_tasks(const char *arg)
 static window_t *s_help;
 static widget_t *s_help_list;
 static const char *const s_help_rows[][2] = {
+    {"BADGE BUTTONS", NULL},
+    {"Joystick", "Move the pointer (keys mode: arrow keys)"},
+    {"A / B", "Left / right click (keys mode: Ctrl / Space)"},
+    {"X / Y", "Esc / Enter"},
+    {"START", "Switch the joystick: pointer or arrow keys"},
+    {"MENU", "Open the Bevel menu"},
+    {"MENU+A", "Switch windows (Alt+Tab)"},
+    {"MENU+B", "Close the window (Alt+F4)"},
+    {"MENU+START", "Show the desktop"},
+    {"Hold START at reset", "Download mode, for flashing"},
     {"ANYWHERE", NULL},
     {"Ctrl+Esc or the GUI key", "Open the Bevel menu"},
     {"Alt+Tab / Alt+Shift+Tab", "Switch windows (hold Alt, release to pick)"},
@@ -260,7 +269,7 @@ void app_help(const char *arg)
     w->icon = &icon16_help;
     s_help_list = ui_listview(w, 6, 6, 468, 318, help_get);
     static const char *const titles[] = {"Key", "What it does"};
-    static const int widths[] = {170, 280};
+    static const int widths[] = {112, 220};
     ui_listview_columns(s_help_list, 2, titles, widths);
     ui_listview_set_count(s_help_list, HELP_N);
     w->on_resize = help_resize;
@@ -346,26 +355,26 @@ static void gal_cmd(window_t *w, int cmd)
 
 void app_gallery(const char *arg)
 {
-    window_t *w = wm_create("Widget Gallery", 420, 260, 0);
+    window_t *w = wm_create("Widget Gallery", 284, 164, 0);
     w->icon = &icon16_app;
     wm_set_menubar(w, gal_bar);
     w->on_command = gal_cmd;
-    ui_label(w, 12, 12, 60, 14, "&Name:");
-    widget_t *f = ui_textfield(w, 60, 9, 150, "World", 40);
+    ui_label(w, 6, 8, 40, 14, "&Name:");
+    widget_t *f = ui_textfield(w, 46, 5, 126, "World", 40);
     w->user = f;
-    ui_button(w, 220, 7, 80, 24, "Say &hello", gal_hello);
-    ui_groupbox(w, 12, 40, 190, 90, "Options");
-    ui_checkbox(w, 24, 58, 160, "&Check me", true);
-    ui_checkbox(w, 24, 78, 160, "&Disabled box", false)->flags |= WF_DISABLED;
-    ui_radio(w, 24, 100, 70, "&One", 1, true);
-    ui_radio(w, 84, 100, 60, "&Two", 1, false);
-    ui_radio(w, 140, 100, 60, "Th&ree", 1, false);
-    ui_label(w, 12, 140, 60, 14, "&Speed:");
-    ui_slider(w, 60, 134, 140, 1, 10, 5);
-    ui_label(w, 216, 40, 100, 14, "&Fruit:");
-    widget_t *lv = ui_listview(w, 216, 56, 192, 160, fruit_get);
+    ui_button(w, 178, 4, 100, 22, "Say &hello", gal_hello);
+    ui_groupbox(w, 6, 30, 166, 82, "Options");
+    ui_checkbox(w, 14, 46, 150, "&Check me", true);
+    ui_checkbox(w, 14, 64, 150, "&Disabled box", false)->flags |= WF_DISABLED;
+    ui_radio(w, 14, 88, 48, "&One", 1, true);
+    ui_radio(w, 62, 88, 48, "&Two", 1, false);
+    ui_radio(w, 110, 88, 56, "Th&ree", 1, false);
+    ui_label(w, 6, 122, 44, 14, "&Speed:");
+    ui_slider(w, 50, 116, 122, 1, 10, 5);
+    ui_label(w, 178, 30, 100, 14, "&Fruit:");
+    widget_t *lv = ui_listview(w, 178, 46, 100, 88, fruit_get);
     ui_listview_set_count(lv, 20);
-    widget_t *c = ui_button(w, 330, 226, 78, 24, "Close", gal_close);
+    widget_t *c = ui_button(w, 206, 140, 72, 22, "Close", gal_close);
     w->cancel_btn = c;
     wm_show(w);
 }

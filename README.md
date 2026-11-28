@@ -72,6 +72,19 @@ The **Communicator** add-on (I2C address 0x38) works as a full keyboard, with ev
 the Help window. It can be attached while the OS runs; both the current firmware (key report at
 register 3) and the first one (report on any read) are handled.
 
+### SD card, Retro-Go and the clock
+
+- **SD card**: mounted inside the drive at `/disk/SD`, so Files shows it as a folder **SD** at the
+  top of the drive and every program (Terminal, Open/Save dialogs, copy and paste) reaches it. The
+  card shares the display's SPI bus; the two take turns through one mutex (`lcd_bus_lock()`),
+  because ESP-IDF's own bus lock let a card command start while display data was still being sent.
+- **Retro-Go**: the badge's emulator collection is installed beside Bevel OS
+  (`tools/flash_retrogo.sh`, the Fri3d `badge_retro-go` release v1.42-4+fri3d). The **Retro-Go**
+  desktop icon restarts into it; its **Boot Fri3d App** (START+MENU) comes back to Bevel OS, which
+  is the `ota_0` partition it returns to. Games and Retro-Go's settings are on the SD card.
+- **Clock**: once Wi-Fi is connected the time is set over the network (SNTP, Belgian time with
+  summer time) and the taskbar shows it; until then it shows the uptime.
+
 ### Badge programs
 
 - **Badge** (desktop and Bevel menu): a bubble level and live readings from the WSEN-ISDS motion
@@ -99,8 +112,9 @@ In keys mode (START) the games play with the joystick, B (Space) and A (Ctrl).
 | RGB LEDs (WS2812, RMT) / status LED / buzzer (LEDC) | 12 / 21 / 46 |
 | Battery (ADC2 ch 2, 1:2 divider) / IR receiver | 13 / 11 |
 
-Not used yet: the SD card slot (CS 14, same SPI bus) and the Communicator's speaker and
-microphone. The battery cannot be read while Wi-Fi is on (ADC2). Pin sources: the badge's [ESPHome page](https://github.com/Fri3dCamp/badge_2024/blob/main/docs/esphome/index.en.md),
+| SD card (SPI2, shared with the display) | CS 14 |
+
+Not used yet: the Communicator's speaker and microphone. The battery cannot be read while Wi-Fi is on (ADC2). Pin sources: the badge's [ESPHome page](https://github.com/Fri3dCamp/badge_2024/blob/main/docs/esphome/index.en.md),
 the MicroPython firmware's `fri3d/badge/hardware/badge_2024/` and the retro-go `fri3d-2024` target.
 
 ### Building and flashing the badge
@@ -315,12 +329,22 @@ C and a little assembly). The full description is in [docs/OS-REPORT.md](docs/OS
 
 ### Flash layout (`partitions.csv`)
 
-| Name | Type | Offset | Size |
-|---|---|---|---|
-| nvs | data/nvs | 0x9000 | 24 KB |
-| phy_init | data/phy | 0xF000 | 4 KB |
-| factory | app | 0x10000 | 3 MB |
-| storage | data/fat | 0x310000 | 12 MB |
+On the Fri3d badge:
+
+| Name | Type | Offset | Size | |
+|---|---|---|---|---|
+| otadata | data/ota | 0x9000 | 8 KB | which app boots |
+| nvs | data/nvs | 0xB000 | 20 KB | |
+| ota_0 | app | 0x10000 | 3 MB | Bevel OS |
+| ota_1, ota_2 | app | 0x310000 | 64 KB each | empty; keep the OTA numbering without gaps |
+| launcher, retro-core, prboom-go | app (ota_3-5) | 0x330000 | 1 MB, 640 KB, 896 KB | Retro-Go |
+| storage | data/fat | 0x5B0000 | 9.3 MB | the drive, `/disk` |
+| vfs | data/fat | 0xF00000 | 1 MB | Retro-Go's own files when there is no SD card |
+
+The bootloader picks `ota[(seq - 1) % number of OTA partitions]`, so the OTA subtypes must be
+numbered without gaps or Retro-Go could not start its emulators. When the drive moves (a new
+partition table), Bevel OS notices (its place is kept in NVS), clears the old wear-levelling
+state and formats it.
 
 ## Building and flashing
 

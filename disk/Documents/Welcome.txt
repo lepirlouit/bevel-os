@@ -1,16 +1,27 @@
 Welcome to Bevel OS
 ===================
 
-This is a small desktop operating system running on an ESP32-S3
-microcontroller: two cores at 240 MHz, 8 MB of PSRAM, a 640x480
-VGA picture in 64 colours made by six resistors.
+This is a small desktop operating system running on the Fri3d Camp
+2024 badge: an ESP32-S3 with two cores at 240 MHz and 8 MB of PSRAM.
+The desktop fills the badge's 296x240 screen, in 64 colours.
+
+The badge buttons:
+
+  Joystick      move the pointer (or arrow keys, see START)
+  A / B         left / right click (keys mode: Ctrl / Space)
+  X / Y         Esc / Enter
+  START         joystick: pointer or arrow keys
+  MENU          the Bevel menu
+  MENU+A        switch windows      MENU+B  close the window
+  MENU+START    show the desktop
 
 Things to try:
 
-  * Press F1 for the list of keyboard shortcuts. Everything works
-    without a mouse.
+  * Open the Help (F1 on the Communicator keyboard) for every
+    shortcut. Everything works without a mouse.
   * Open Files and look around this drive.
   * Edit this file and save it with Ctrl+S.
-  * Start a game from the Bevel menu, under Programs.
+  * Start a game from the Bevel menu, under Programs. Press START
+    first so the joystick steers.
 
-The drive you are looking at lives in the board's own flash chip.
+The drive you are looking at lives in the badge's own flash chip.

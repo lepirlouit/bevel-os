@@ -1,4 +1,13 @@
-# Bevel OS
+# Bevel OS for the Fri3d Camp 2024 badge
+
+> **This is a port of [Bevel OS](https://github.com/andrisgauracs/bevel-os) to the
+> [Fri3d Camp 2024 badge](https://github.com/Fri3dCamp/badge_2024).** The OS itself (window
+> manager, toolkit, apps, drive, Wi-Fi, browser, ELF loader) is unchanged; only the hardware
+> layer was replaced: the 296x240 SPI screen instead of VGA, the joystick, buttons and the
+> Communicator keyboard instead of USB host input, and the USB-C port for the serial channel.
+> See [The Fri3d badge port](#the-fri3d-badge-port). The rest of this README describes the
+> original VGA build where it says so.
+
 
 ![Bevel OS desktop: the System window, the keyboard shortcut list and the Alt+Tab switcher](docs/img/cover.png)
 
@@ -12,6 +21,122 @@ Code. The hardware bring-up before it (colour test, USB input, the 3D-printed bo
 for the OS) was also done with Claude in an earlier session. A human did the physical work
 (wiring, plugging cables, 3D printing) and made a few decisions; every one of those actions is
 logged in [INTERVENTIONS.md](INTERVENTIONS.md) and summarised [below](#what-the-human-did).
+
+## The Fri3d badge port
+
+### What changed
+
+| | VGA original | Fri3d Camp 2024 badge |
+|---|---|---|
+| Display | 640x480 VGA from a resistor DAC (`vga.c`, RGB LCD peripheral) | 296x240 ST7789 TFT on SPI2 at 40 MHz (`main/lcd.c`) |
+| Pointer and keys | USB host HID on GPIO19/20 (`usb_input.c`) | joystick, 6 buttons, Communicator keyboard over I2C (`main/badge_input.c`) |
+| Serial tool and logs | UART0 at 2 Mbaud via a CH343 | the badge's USB-C port (USB-Serial-JTAG) |
+| Pins | `vga.c` | `main/board.h` |
+| Resolution | 640x480 | 296x240 (`VGA_W`/`VGA_H` in `main/vga.h`) |
+| Doom | 640x400 | 288x180, so the whole window fits the screen |
+| Snake | 336x250 | 280x182 |
+| Desktop | teal | "Hill", an original landscape computed at boot (`main/wallpaper.c`); colours still in Settings |
+| New programs | | **Badge** (LEDs, buzzer, motion sensor, battery, IR), **Mines**, **Solitaire**, **Demo3D** |
+
+The desktop is the size of the screen, **296x240**, with a 24-pixel taskbar. The windows were
+laid out for 640x480, so:
+
+- Resizable windows (Files, Editor, Browser, Terminal, Help, Benchmark, Picture Viewer) are cut to
+  the screen when they open (`wm_show()` in `main/wm.c`) and lay themselves out again.
+- The fixed dialogs (System, Tasks, Settings, Network, Widget Gallery, the file dialog, message
+  and input boxes, Shut Down) were laid out again for a client area of at most 288x188.
+- Menus are a little tighter (18-pixel items); Network and Tasks moved under Programs so the Bevel
+  menu fits; the Terminal is 35x11 characters; the desktop has a 4x3 icon grid.
+- Only changed areas are sent to the screen. The pointer is drawn on the way to the panel, as on
+  VGA, so moving it sends two 16x20 patches and never touches the framebuffer.
+
+### Controls
+
+| Button | Pointer mode (default) | Keys mode |
+|---|---|---|
+| Joystick | moves the pointer | arrow keys |
+| A | left click | Ctrl (Doom: fire) |
+| B | right click | Space (Doom: use) |
+| X | Esc | Esc |
+| Y | Enter | Enter |
+| START | switch to keys mode | switch to pointer mode |
+| MENU | Bevel menu (Ctrl+Esc) | same |
+| MENU+A | Alt+Tab (hold MENU, press A again for the next window) | same |
+| MENU+B | Alt+F4 | same |
+| MENU+START | show the desktop | same |
+
+A short message on the screen confirms each mode change. The joystick centre is measured at
+boot, so do not touch the stick while the badge starts.
+
+The **Communicator** add-on (I2C address 0x38) works as a full keyboard, with every shortcut from
+the Help window. It can be attached while the OS runs; both the current firmware (key report at
+register 3) and the first one (report on any read) are handled.
+
+### Badge programs
+
+- **Badge** (desktop and Bevel menu): a bubble level and live readings from the WSEN-ISDS motion
+  sensor (I2C 0x6B), battery voltage, infrared activity; the five RGB LEDs (click one, or keys
+  1-5, to change its colour; Rainbow; brightness), the status LED and the buzzer. Driver:
+  `main/badge_hw.c`.
+- **Mines** (`apps/Mines.c`): A opens a square, B flags it; click the level name to change size.
+- **Solitaire** (`apps/Solitaire.c`): Klondike, one card at a time; click a card then where it
+  goes (or drag), B sends it to its foundation.
+- **Demo3D** (`apps/Demo3D.c`): a lit, spinning torus, cube and gem in software, about 85 fps.
+
+In keys mode (START) the games play with the joystick, B (Space) and A (Ctrl).
+
+### Badge pins used
+
+| Function | GPIO |
+|---|---|
+| Display SPI MOSI / MISO / SCLK | 6 / 8 / 7 |
+| Display CS / DC / RST | 5 / 4 / 48 |
+| Joystick X / Y (ADC1 ch 0 / ch 2) | 1 / 3 |
+| Buttons A / B / X / Y / MENU / START | 39 / 40 / 38 / 41 / 45 / 0 |
+| I2C SDA / SCL (Communicator) | 9 / 18 |
+| USB-C (console, serial tool, flashing) | 19 / 20 |
+
+| RGB LEDs (WS2812, RMT) / status LED / buzzer (LEDC) | 12 / 21 / 46 |
+| Battery (ADC2 ch 2, 1:2 divider) / IR receiver | 13 / 11 |
+
+Not used yet: the SD card slot (CS 14, same SPI bus) and the Communicator's speaker and
+microphone. The battery cannot be read while Wi-Fi is on (ADC2). Pin sources: the badge's [ESPHome page](https://github.com/Fri3dCamp/badge_2024/blob/main/docs/esphome/index.en.md),
+the MicroPython firmware's `fri3d/badge/hardware/badge_2024/` and the retro-go `fri3d-2024` target.
+
+### Building and flashing the badge
+
+> **Flashing replaces the badge's own firmware** (the Fri3d menu, MicroPython, retro-go) and its
+> partition table. To go back, use the [reset instructions](https://github.com/Fri3dCamp/badge_2024/blob/main/docs/reset.en.md)
+> or the badge flash station.
+
+```sh
+. $IDF_PATH/export.sh                  # ESP-IDF v5.5.3
+idf.py build                           # sdkconfig is generated from sdkconfig.defaults
+idf.py -p /dev/ttyACM0 flash           # the badge's USB-C port
+python3 tools/bv.py daemon &           # serial tool on the same port (BV_PORT=/dev/ttyACM0)
+python3 tools/bv.py cmd badge          # raw joystick and button state, Communicator present?
+```
+
+If the port does not show up, hold **START** (GPIO0) while pressing reset to enter the
+download mode.
+
+On some laptops (seen on an AMD xHCI controller) the badge dropping off USB during a reset makes
+the computer's USB controller give up ("HC died" in the kernel log). To flash without the USB
+reset dance, send the serial command `bootloader` (the firmware restarts into the ROM download
+mode by itself), then `esptool --before no_reset --after watchdog_reset write_flash 0x10000
+build/vga_os.bin`. Also note that opening the port can itself reset the badge into download mode. `tools/build_apps.sh` and `tools/build_doom.sh` are now bash and take the
+toolchain from the `PATH` or from `$IDF_PATH`; run them after changing `apps/`.
+
+### Status of the port
+
+Runs on a real badge: display, joystick (with the dead zone and re-centring tuned on it),
+buttons, Wi-Fi-free boot to the desktop in about 0.6 s, the programs above, the motion sensor,
+battery and LEDs. Not yet tried on hardware: the Communicator keyboard and Doom.
+
+Two problems found on the way, both fixed: elf_loader 2.1.0 rounds `.text` up to 4 bytes and
+can then relocate a following 1-byte-aligned `.rodata` as code (strings in an app read back as
+zeros or fault), so `apps/crt.c` keeps a 4-byte constant in every app's `.rodata`; and
+`tools/build_apps.sh` now runs `tools/elf_fix.py` on every app, not only Doom.
 
 ## Screenshots
 
@@ -33,6 +158,7 @@ at 2x, not photos. More in [captures/](captures/), all from the real board.
 
 ## Contents
 
+- [The Fri3d badge port](#the-fri3d-badge-port)
 - [Screenshots](#screenshots)
 - [What it does](#what-it-does)
 - [Hardware](#hardware)
@@ -75,6 +201,9 @@ Measured on the board (details in [docs/PERF.md](docs/PERF.md)):
 | Reset during a file write (`tools/powercut.py`) | 12 of 12 boots with the drive intact |
 
 ## Hardware
+
+This section describes the original VGA build; for the badge see
+[The Fri3d badge port](#the-fri3d-badge-port).
 
 ### Parts
 
@@ -230,9 +359,9 @@ python3 tools/bv.py put local.txt /disk/Documents/local.txt   # copy a file to t
 python3 tools/bv.py quit                             # release the port before flashing
 ```
 
-The helper scripts (`tools/flash.sh`, `tools/build_apps.sh`, `tools/build_doom.sh`, ...) are zsh
-scripts written for the development Mac: they source ESP-IDF from `~/esp/esp-idf` and use the
-BSD `stat -f`. On Linux, adjust those two things.
+The helper scripts `tools/flash.sh`, `tools/build.sh` and the test scripts are zsh scripts
+written for the development Mac (they source ESP-IDF from `~/esp/esp-idf`).
+`tools/build_apps.sh` and `tools/build_doom.sh` are portable bash.
 
 ## Apps and files
 
@@ -361,5 +490,5 @@ requirement applies to that part, and all of that source is in this repository. 
 Doom, remove `Doom.elf` from `EMBED_FILES` in `main/CMakeLists.txt` and the `BUNDLED(Doom, ...)`
 line in `main/storage.c`.
 
-The Doom shareware data file (`doom1.wad`, id Software) is not included. The ESP-IDF components
-`elf_loader` and `usb_host_hid` (Apache-2.0) are downloaded by the component manager at build time.
+The Doom shareware data file (`doom1.wad`, id Software) is not included. The ESP-IDF component
+`elf_loader` (Apache-2.0) is downloaded by the component manager at build time (the VGA original also used `usb_host_hid`).

@@ -1,7 +1,8 @@
 // Doom on Bevel OS: the platform layer for doomgeneric (https://github.com/ozkl/doomgeneric, GPL-2).
-// The engine renders 320x200 in 256 colours. We show it at 640x400 in the 64-colour RGB222
-// palette, using the four screen pixels of every game pixel for a 2x2 ordered dither, which
-// gives five shades between each pair of real colour levels at no loss of resolution.
+// The engine renders 320x200 in 256 colours. On the Fri3d badge we show it at 288x180 (nine
+// tenths, nearest sampling) so the whole window fits the 296x240 panel, in the 64-colour RGB222
+// palette with a 2x2 ordered dither over screen pixels. (The VGA original showed it at 640x400,
+// one game pixel per 2x2 dithered block.)
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -16,7 +17,9 @@ extern int palette_changed;   // boolean in the engine
 static const bevel_api_t *os;
 static uint8_t *s_canvas;
 static int s_cw, s_ch;
-static uint16_t s_lut_top[256], s_lut_bot[256];   // two dithered screen pixels per game pixel, per row
+#define OUT_W 288
+#define OUT_H 180
+static uint8_t s_lut[4][256];   // dithered RGB222 colour per game colour, for each 2x2 position
 
 #define KQ 64
 static struct { uint8_t pressed, key; } s_keys[KQ];
@@ -43,27 +46,29 @@ static void build_lut(void)
 {
     for (int i = 0; i < 256; i++) {
         int r = colors[i].r, g = colors[i].g, b = colors[i].b;
-        s_lut_top[i] = quant(r, g, b, 0) | quant(r, g, b, 1) << 8;
-        s_lut_bot[i] = quant(r, g, b, 2) | quant(r, g, b, 3) << 8;
+        for (int p = 0; p < 4; p++) s_lut[p][i] = quant(r, g, b, p);
     }
 }
 
 void DG_Init(void)
 {
-    if (os->win_open("Doom", 640, 400) != 0) bevel_exit();
+    if (os->win_open("Doom", OUT_W, OUT_H) != 0) bevel_exit();
     s_canvas = os->canvas(&s_cw, &s_ch);
-    if (!s_canvas || s_cw < 640 || s_ch < 400) bevel_exit();
+    if (!s_canvas || s_cw < OUT_W || s_ch < OUT_H) bevel_exit();
 }
 
 void DG_DrawFrame(void)
 {
     if (palette_changed) { build_lut(); palette_changed = 0; }
-    const uint8_t *src = (const uint8_t *)DG_ScreenBuffer;
-    uint16_t top[320], bot[320];
-    for (int y = 0; y < 200; y++, src += 320) {
-        for (int x = 0; x < 320; x++) { uint8_t i = src[x]; top[x] = s_lut_top[i]; bot[x] = s_lut_bot[i]; }
-        memcpy(s_canvas + (y * 2) * s_cw, top, 640);
-        memcpy(s_canvas + (y * 2 + 1) * s_cw, bot, 640);
+    static uint16_t xmap[OUT_W];
+    if (!xmap[OUT_W - 1]) for (int x = 0; x < OUT_W; x++) xmap[x] = x * 320 / OUT_W;
+    const uint8_t *screen = (const uint8_t *)DG_ScreenBuffer;
+    uint8_t line[OUT_W];
+    for (int y = 0; y < OUT_H; y++) {
+        const uint8_t *src = screen + (y * 200 / OUT_H) * 320;
+        const uint8_t *l0 = s_lut[(y & 1) << 1], *l1 = s_lut[((y & 1) << 1) | 1];
+        for (int x = 0; x < OUT_W; x += 2) { line[x] = l0[src[xmap[x]]]; line[x + 1] = l1[src[xmap[x + 1]]]; }
+        memcpy(s_canvas + y * s_cw, line, OUT_W);
     }
     os->flush();
 }

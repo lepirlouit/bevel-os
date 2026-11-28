@@ -2,9 +2,9 @@
 // Only the cells that change are redrawn, so it costs almost nothing.
 #include "bevel.h"
 
-#define CELL 12
+#define CELL 10   // 12 on the VGA original; 10 x 16 rows fits the Fri3d badge panel
 #define GW 28
-#define GH 19
+#define GH 16
 #define TOP 22
 #define W (GW * CELL)
 #define H (TOP + GH * CELL)

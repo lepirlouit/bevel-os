@@ -1,7 +1,7 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # Build Doom (third_party/doomgeneric + apps/doom/doom_bevel.c) into disk/Apps/Doom.elf.
 cd "$(dirname "$0")/.."
-. ~/esp/esp-idf/export.sh >/dev/null 2>&1
+command -v xtensa-esp32s3-elf-gcc >/dev/null || . "${IDF_PATH:-$HOME/esp/esp-idf}/export.sh" >/dev/null 2>&1
 CC=xtensa-esp32s3-elf-gcc
 SRC=third_party/doomgeneric/doomgeneric
 OBJ=build/doom
@@ -15,16 +15,16 @@ FILES=(dummy am_map doomdef doomstat dstrings d_event d_items d_iwad d_loop d_ma
 CFLAGS=(-O2 -w -mlongcalls -fPIC -fdata-sections -ffunction-sections -fvisibility=hidden -fno-jump-tables
  -DCMAP256 -DDOOMGENERIC_RESX=320 -DDOOMGENERIC_RESY=200 -DNORMALUNIX -D_DEFAULT_SOURCE -I$SRC -Iapps)
 objs=()
-for f in $FILES; do
+for f in "${FILES[@]}"; do
   o=$OBJ/$f.o
-  if [ ! -f $o ] || [ $SRC/$f.c -nt $o ]; then $CC $CFLAGS -c $SRC/$f.c -o $o || exit 1; fi
+  if [ ! -f $o ] || [ $SRC/$f.c -nt $o ]; then $CC "${CFLAGS[@]}" -c $SRC/$f.c -o $o || exit 1; fi
   objs+=($o)
 done
-$CC $CFLAGS -Wall -c apps/doom/doom_bevel.c -o $OBJ/doom_bevel.o || exit 1
-$CC $CFLAGS -c apps/crt.c -o $OBJ/crt.o || exit 1
+$CC "${CFLAGS[@]}" -Wall -c apps/doom/doom_bevel.c -o $OBJ/doom_bevel.o || exit 1
+$CC "${CFLAGS[@]}" -c apps/crt.c -o $OBJ/crt.o || exit 1
 $CC -shared -fPIC -nostartfiles -nostdlib -e bevel_entry -Wl,--gc-sections -Wl,--strip-all -Wl,--strip-debug \
-    $OBJ/crt.o $OBJ/doom_bevel.o $objs -lgcc -o disk/Apps/Doom.elf || exit 1
+    $OBJ/crt.o $OBJ/doom_bevel.o "${objs[@]}" -lgcc -o disk/Apps/Doom.elf || exit 1
 xtensa-esp32s3-elf-strip --strip-unneeded --remove-section=.comment --remove-section=.xt.lit --remove-section=.xt.prop \
     --remove-section=.xtensa.info disk/Apps/Doom.elf
 python3 tools/elf_fix.py disk/Apps/Doom.elf
-printf "Doom.elf %d bytes\n" $(stat -f %z disk/Apps/Doom.elf)
+printf "Doom.elf %d bytes\n" "$(wc -c < disk/Apps/Doom.elf)"

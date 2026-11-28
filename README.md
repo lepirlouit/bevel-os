@@ -108,6 +108,16 @@ register 3) and the first one (report on any read) are handled.
 
 In keys mode (START) the games play with the joystick, B (Space) and A (Ctrl).
 
+- **Sound Recorder** (desktop): records up to 30 s from the Communicator's I2S microphone
+  (ICS43434: BCLK 17, WS 47, data 15), shows the waveform and level, plays it back through its
+  I2S amplifier (MAX98357A: BCLK 2, WS 47, data 16) with a volume slider, and saves WAV files
+  (on the SD card in `Sounds` when there is one, else in `Documents`). Files opens `.wav` files
+  with it (PCM 8/16-bit, mono or stereo, any rate). The two share the word-select pin, so only one
+  direction runs at a time. Needs the Communicator add-on.
+- **IR Remote** (Programs): what the infrared receiver (GPIO11) picks up, timed by the RMT
+  peripheral and decoded as NEC, Samsung or Sony SIRC (anything else as raw pulses), with a
+  history; the first RGB LED blinks for each frame.
+
 ### Badge pins used
 
 | Function | GPIO |

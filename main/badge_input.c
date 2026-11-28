@@ -412,7 +412,8 @@ void badge_input_start(void)
     xTaskCreatePinnedToCore(badge_task, "badge_in", 4096, NULL, 7, NULL, SYS_CORE);
 }
 
-i2c_master_bus_handle_t badge_i2c_bus(void) { return s_i2c; }   // shared with badge_hw.c
+i2c_master_bus_handle_t badge_i2c_bus(void) { return s_i2c; }
+bool badge_communicator_present(void) { return s_kbd_present; }   // its keyboard answers on I2C   // shared with badge_hw.c
 
 // "badge" serial command: raw state, for checking the hardware
 void badge_input_status(void)

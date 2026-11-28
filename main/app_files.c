@@ -180,6 +180,7 @@ const char *fs_type_name(const fs_entry_t *e)
     if (ext_in(x, "txt md log ini cfg csv")) return "Text";
     if (ext_in(x, "c h py sh json")) return "Source text";
     if (ext_in(x, "bmp png")) return "Picture";
+    if (ext_in(x, "wav")) return "Sound";
     if (ext_in(x, "elf app")) return "Program";
     return "File";
 }
@@ -198,6 +199,7 @@ void os_open_file(window_t *owner, const char *path)
 {
     const char *x = fs_ext(path);
     if (ext_in(x, "bmp png")) app_viewer(path);
+    else if (ext_in(x, "wav")) app_sound(path);
     else if (ext_in(x, "elf app")) os_run_elf(path);
     else if (ext_in(x, "txt md log ini cfg csv c h py sh json")) app_editor(path);
     else if (msgbox(owner, "Open", "Bevel OS does not know this kind of file.\nOpen it in the text editor?", MB_ASK, MB_YESNO) == ID_YES) app_editor(path);

@@ -44,3 +44,5 @@ void app_network(const char *arg);
 void app_badge(const char *arg);
 void app_retrogo(const char *arg);
 void app_usbdrive(const char *arg);
+void app_sound(const char *arg);
+void app_ir(const char *arg);

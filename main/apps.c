@@ -16,7 +16,9 @@ const app_def_t os_apps[] = {
     {"Retro-Go",  "&Retro-Go",           &icon16_game,     &icon32_game,     app_retrogo,  APP_ON_DESKTOP},
     {"USB Drive", "&USB Drive",          &icon16_drive,    &icon32_drive,    app_usbdrive, APP_ON_DESKTOP},
     {"Help",      "&Help",               &icon16_help,     &icon32_help,     app_help,     APP_ON_DESKTOP},
-    {"Benchmark", "&Benchmark",          &icon16_tasks,    &icon32_tasks,    app_bench,    APP_IN_PROGRAMS | APP_ON_DESKTOP},
+    {"Benchmark", "&Benchmark",          &icon16_tasks,    &icon32_tasks,    app_bench,    APP_IN_PROGRAMS},
+    {"Sound Recorder", "S&ound Recorder", &icon16_app,     &icon32_app,      app_sound,    APP_ON_DESKTOP},
+    {"IR Remote", "&IR Remote",          &icon16_app,      &icon32_app,      app_ir,       APP_IN_PROGRAMS},
     {"Gallery",   "&Widget Gallery",     &icon16_app,      &icon32_app,      app_gallery,  APP_IN_PROGRAMS},
     {"Viewer",    "&Picture Viewer",     &icon16_image,    &icon32_image,    app_viewer,   APP_HIDDEN},
 };

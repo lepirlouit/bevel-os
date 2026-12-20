@@ -5,6 +5,7 @@
 // blits, so a slow or hung app never blocks the desktop. Faults inside an app task are caught
 // and turned into an error dialog; the task list can end an app that stopped responding.
 #include <stdio.h>
+#include <time.h>
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -29,6 +30,7 @@
 #include "os.h"
 #include "fsutil.h"
 #include "comp.h"
+#include "net.h"
 #include "../apps/bevel.h"
 
 #define MAX_APPS 4
@@ -50,6 +52,8 @@ typedef struct {
     gfx_t g;
     QueueHandle_t q;
     volatile int in_api;
+    volatile bool in_net;           // waiting for the network: not hung
+    int joy_saved;                  // joystick mode before the app changed it, or -1
     volatile uint32_t last_poll_ms;
     mem_hdr_t *mem;
     FILE *files[MAX_APP_FILES];
@@ -341,6 +345,69 @@ static int api_msgbox(const char *title, const char *text, int buttons)
 
 static void api_log(const char *text) { if (text) serial_printf("[app] %.200s\n", text); }
 
+bool badge_joy_keys(void);                     // badge_input.c
+void badge_joy_set_keys(bool keys);
+
+static int api_time_get(bv_time_t *t)
+{
+    if (!t) return 0;
+    time_t now = time(NULL);
+    struct tm tm;
+    localtime_r(&now, &tm);
+    *t = (bv_time_t){tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec, tm.tm_wday, tm.tm_yday};
+    return net_time_valid() ? 1 : 0;
+}
+
+static int api_net_state(void)
+{
+    net_status_t st;
+    net_status(&st);
+    return st.state == NET_CONNECTED ? BV_NET_CONNECTED : st.state == NET_CONNECTING ? BV_NET_CONNECTING
+         : st.state == NET_FAILED ? BV_NET_FAILED : BV_NET_OFF;
+}
+
+static int api_http_get(const char *url, char *buf, int max)
+{
+    ENTER_R(-4);
+    int res = -5;
+    if (url && buf && max > 0) {
+        char *body = NULL;
+        int len = 0;
+        a->in_net = true;
+        int st = net_fetch(url, &body, &len, NULL, 0, NULL, 0, max - 1, (volatile bool *)&a->closing, NULL);
+        a->in_net = false;
+        a->last_poll_ms = os_uptime_ms();
+        if (st == 200 && body) {
+            if (len > max - 1) len = max - 1;
+            memcpy(buf, body, len);
+            buf[len] = 0;
+            res = len;
+        } else res = st < 0 ? st : st == 200 ? -5 : -st;
+        free(body);
+    }
+    LEAVE;
+    return res;
+}
+
+typedef struct { app_t *a; int on, res; } joy_req_t;
+static void gui_joy(void *arg)
+{
+    joy_req_t *r = arg;
+    r->res = badge_joy_keys() ? 1 : 0;
+    if (r->on < 0 || r->on == r->res) return;
+    if (r->a->joy_saved < 0) r->a->joy_saved = r->res;
+    badge_joy_set_keys(r->on != 0);
+}
+
+static int api_joystick_keys(int on)
+{
+    ENTER_R(-1);
+    joy_req_t r = {a, on < 0 ? -1 : on != 0, 0};
+    ev_call_sync(gui_joy, &r);
+    LEAVE;
+    return r.res;
+}
+
 static uint8_t *api_canvas(int *w, int *h)
 {
     app_t *a = cur_app();
@@ -480,6 +547,7 @@ static const bevel_api_t s_api = {
     BEVEL_API_VERSION, api_win_open, api_win_title, api_event, api_clear, api_fill, api_frame, api_pixel, api_line,
     api_text, api_text_width, api_blit, api_bevel, api_flush, api_flush_rect, api_file_read, api_file_write,
     api_ticks, api_sleep, api_random, api_alloc, api_free, api_msgbox, api_log, api_canvas,
+    api_time_get, api_net_state, api_http_get, api_joystick_keys,
 };
 
 // ---------------------------------------------------------------- lifecycle
@@ -494,6 +562,7 @@ static void gui_cleanup(void *arg)
 static void app_release(app_t *a)
 {
     gui_cleanup(a);
+    if (a->joy_saved >= 0) { badge_joy_set_keys(a->joy_saved != 0); a->joy_saved = -1; }
     for (int i = 0; i < MAX_APP_FILES; i++) if (a->files[i]) { fclose(a->files[i]); a->files[i] = NULL; }
     for (mem_hdr_t *h = a->mem; h;) { mem_hdr_t *n = h->next; free(h); h = n; }
     a->mem = NULL;
@@ -593,6 +662,7 @@ void os_run_elf(const char *path)
     }
     const char *err = NULL;
     memset(a, 0, sizeof(*a));
+    a->joy_saved = -1;
     if (!img) err = "The program file could not be read.";
     else if (len < 52 || memcmp(img, "\x7f" "ELF", 4)) err = "This file is not a program for Bevel OS.";
     else {
@@ -647,7 +717,7 @@ static void hung_check(void *arg)
     for (int i = 0; i < MAX_APPS; i++) {
         app_t *a = &s_apps[i];
         if (!a->used || !a->win) continue;
-        bool hung = a->q && uxQueueMessagesWaiting(a->q) > 0 && now - a->last_poll_ms > 3000;
+        bool hung = a->q && !a->in_net && uxQueueMessagesWaiting(a->q) > 0 && now - a->last_poll_ms > 3000;
         bool was = a->win->flags & WIN_HUNG;
         if (hung != was) {
             if (hung) a->win->flags |= WIN_HUNG; else a->win->flags &= ~WIN_HUNG;

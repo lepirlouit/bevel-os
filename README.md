@@ -446,6 +446,11 @@ python3 tools/bv.py put disk/Apps/Snake.elf /disk/Apps/Snake.elf
 Or rebuild and flash the firmware, which embeds `disk/Apps/*.elf` and writes them to the drive on
 the next boot. Run an app from Files, the Bevel menu (Programs), or the Terminal (`run Snake`).
 
+Version 2 of the interface (`os->version >= 2`) adds the local time (`time_get`, which also says
+whether the clock was set over the network), the Wi-Fi state (`net_state`), an HTTP(S) GET
+(`http_get`, blocking; the app is not marked "not responding" while it waits) and the badge's
+joystick mode (`joystick_keys`: arrow keys or pointer, put back when the app ends).
+
 ## Doom
 
 Doom is a loadable app built from [doomgeneric](https://github.com/ozkl/doomgeneric) (GPL v2,

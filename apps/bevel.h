@@ -9,7 +9,7 @@
 #pragma once
 #include <stdint.h>
 
-#define BEVEL_API_VERSION 1
+#define BEVEL_API_VERSION 2   // 2 added time_get, net_state, http_get, joystick_keys
 #define BV_RGB(r, g, b) ((uint8_t)((((b) & 3) << 4) | (((g) & 3) << 2) | ((r) & 3)))  // each 0..3
 
 enum { BV_NONE = 0, BV_KEY_DOWN, BV_KEY_UP, BV_MOUSE_DOWN, BV_MOUSE_UP, BV_MOUSE_MOVE, BV_CLOSE };
@@ -19,6 +19,7 @@ enum { BV_MOD_CTRL = 1, BV_MOD_SHIFT = 2, BV_MOD_ALT = 4 };
 enum { BV_K_A = 0x04, BV_K_D = 0x07, BV_K_N = 0x11, BV_K_P = 0x13, BV_K_R = 0x15, BV_K_S = 0x16, BV_K_W = 0x1A,
        BV_K_ENTER = 0x28, BV_K_ESC = 0x29, BV_K_SPACE = 0x2C,
        BV_K_RIGHT = 0x4F, BV_K_LEFT = 0x50, BV_K_DOWN = 0x51, BV_K_UP = 0x52 };
+enum { BV_NET_OFF = 0, BV_NET_CONNECTING = 1, BV_NET_CONNECTED = 2, BV_NET_FAILED = 3 };
 enum { BV_MB_OK = 1, BV_MB_YESNO = 3, BV_ID_OK = 1, BV_ID_YES = 3, BV_ID_NO = 4 };
 
 typedef struct {
@@ -30,6 +31,15 @@ typedef struct {
     uint8_t repeat;     // key auto-repeat
     int16_t x, y;       // mouse position in the canvas
 } bv_event_t;
+
+typedef struct {
+    int16_t year;       // e.g. 2026
+    uint8_t mon;        // 1..12
+    uint8_t mday;       // 1..31
+    uint8_t hour, min, sec;
+    uint8_t wday;       // 0 = Sunday
+    uint16_t yday;      // 0..365
+} bv_time_t;
 
 typedef struct bevel_api {
     uint32_t version;
@@ -63,6 +73,19 @@ typedef struct bevel_api {
     void (*log)(const char *text);                               // to the serial console
     // direct access to the canvas: w x h bytes, one RGB222 pixel each, row stride = w
     uint8_t *(*canvas)(int *w, int *h);
+    // ---- version 2 (check os->version >= 2 before using these)
+    // local time (the badge's time zone). Returns 1 if the clock was set over the network, else 0
+    // (t then holds the time since boot from 1970-01-01).
+    int  (*time_get)(bv_time_t *t);
+    int  (*net_state)(void);                                     // BV_NET_*
+    // HTTP or HTTPS GET into buf (NUL-terminated, at most max - 1 bytes). Blocks until done.
+    // Returns the length of the body when the server answered 200; otherwise -1 no network,
+    // -2 connection failed, -3 larger than max, -4 cancelled (window closed), -5 no memory,
+    // or -status for another HTTP status (-404).
+    int  (*http_get)(const char *url, char *buf, int max);
+    // the badge's joystick: 1 arrow keys, 0 pointer, -1 only ask. Returns the mode before the
+    // call. The mode the app found is put back when it ends.
+    int  (*joystick_keys)(int on);
 } bevel_api_t;
 
 int app_main(const bevel_api_t *os, const char *arg);

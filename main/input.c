@@ -61,6 +61,7 @@ static const char s_plain[] = "abcdefghijklmnopqrstuvwxyz1234567890\n\x1b\b\t -=
 static const char s_shift[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()\n\x1b\b\t _+{}|~:\"~<>?";
 
 static bool s_caps;
+bool input_caps_lock(void) { return s_caps; }
 
 char input_usage_to_char(uint8_t usage, uint8_t mods)
 {

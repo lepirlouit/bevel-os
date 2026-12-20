@@ -19,7 +19,7 @@ const app_def_t os_apps[] = {
     {"Benchmark", "Ben&chmark",          &icon16_tasks,    &icon32_tasks,    app_bench,    0,              MENU_SYSTEM},
     {"Gallery",   "&Widget Gallery",     &icon16_app,      &icon32_app,      app_gallery,  0,              MENU_SYSTEM},
     {"Settings",  "&Settings",           &icon16_settings, &icon32_settings, app_settings, APP_ON_DESKTOP, MENU_SETTINGS},
-    {"Colour Buttons", "&Colour Buttons", &icon16_settings, &icon32_settings, app_buttons, 0,              MENU_SETTINGS},
+    {"Communicator", "&Communicator",    &icon16_settings, &icon32_settings, app_buttons,  0,              MENU_SETTINGS},
     {"Network",   "&Network",            &icon16_computer, &icon32_computer, app_network,  0,              MENU_SETTINGS},
     {"Help",      "&Help",               &icon16_help,     &icon32_help,     app_help,     0,              MENU_TOP},
     {"Viewer",    "&Picture Viewer",     &icon16_image,    &icon32_image,    app_viewer,   APP_HIDDEN,     MENU_TOP},

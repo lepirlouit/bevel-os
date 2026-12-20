@@ -55,6 +55,7 @@ void ev_call_sync(void (*fn)(void *), void *arg);  // returns after fn ran in th
 
 // Raw input sources (USB host, serial injection). Safe from any task.
 void input_key(uint8_t usage, bool down);
+bool input_caps_lock(void);                       // Caps Lock is on
 void input_kbd_report(uint8_t mod_bits, const uint8_t *keys, int nkeys); // boot-protocol style report
 void input_mouse_rel(int dx, int dy);
 void input_mouse_abs(int x, int y);               // screen pixels

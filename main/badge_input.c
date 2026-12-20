@@ -370,7 +370,51 @@ static bool s_kbd_log;                                    // serial command "kbd
 static volatile uint32_t s_led_req = UINT32_MAX;         // 0x00RRGGBB, or none
 static uint32_t s_led_idle;                               // its colour when the keyboard was found
 void badge_comm_led(uint8_t r, uint8_t g, uint8_t b) { s_led_req = (uint32_t)r << 16 | g << 8 | b; }
+
+// The keyboard backlight (register 0x0c, 0-100 little-endian; Fn+Space steps it by 20). s_bl_want
+// is the setting, written again whenever the keyboard is found; s_bl the last value read.
+static volatile int s_bl_req = -1, s_bl_want = -1, s_bl = -1;
+void badge_comm_backlight(int pct) { if (pct >= 0 && pct <= 100) s_bl_req = pct; }
+void badge_comm_backlight_keep(int pct) { s_bl_want = pct; if (pct >= 0) badge_comm_backlight(pct); }
+int badge_comm_backlight_get(void) { return s_kbd_present ? s_bl : -1; }
 void badge_comm_led_idle(void) { s_led_req = s_led_idle; }
+
+static void kbd_backlight_apply(void)
+{
+    static int n;
+    int v = s_bl_req;
+    if (v >= 0) {
+        s_bl_req = -1;
+        const uint8_t w[3] = {0x0c, v & 0xff, v >> 8};
+        uint8_t dummy;
+        if (i2c_master_transmit_receive(s_kbd, w, 3, &dummy, 1, 50) == ESP_OK) s_bl = v;
+        else i2c_master_bus_reset(s_i2c);
+    } else if (++n >= 1000 / TICK_MS) {                   // follow Fn+Space once a second
+        n = 0;
+        static const uint8_t reg = 0x0c;
+        uint8_t b[2];
+        if (i2c_master_transmit_receive(s_kbd, &reg, 1, b, 2, 50) == ESP_OK) s_bl = b[0] | b[1] << 8;
+        else i2c_master_bus_reset(s_i2c);
+    }
+}
+
+// D8, the Communicator's green indicator LED (register 0x11, 0-255), shows Caps Lock at a chosen
+// brightness; the Communicator settings window lights it for a preview while its slider moves.
+static int s_caps_shown = -1;                             // the value last written
+static volatile int s_caps_level = 255;
+static volatile bool s_caps_preview;
+void badge_comm_caps_led(int level) { if (level >= 0 && level <= 255) s_caps_level = level; }
+void badge_comm_caps_preview(bool on) { s_caps_preview = on; }
+
+static void kbd_caps_apply(void)
+{
+    int v = input_caps_lock() || s_caps_preview ? s_caps_level : 0;
+    if (v == s_caps_shown) return;
+    const uint8_t w[2] = {0x11, v};
+    uint8_t dummy;
+    if (i2c_master_transmit_receive(s_kbd, w, 2, &dummy, 1, 50) == ESP_OK) s_caps_shown = v;
+    else i2c_master_bus_reset(s_i2c);
+}
 
 static void kbd_led_apply(void)
 {
@@ -410,6 +454,9 @@ static void kbd_poll(void)
         uint8_t rgb[3];
         if (!legacy && i2c_master_transmit_receive(s_kbd, &led_reg, 1, rgb, 3, 50) == ESP_OK)
             s_led_idle = (uint32_t)rgb[0] << 16 | rgb[1] << 8 | rgb[2];
+        s_bl = -1;
+        s_caps_shown = -1;                                   // show Caps Lock again
+        if (s_bl_want >= 0) s_bl_req = s_bl_want;            // the saved backlight setting
         ESP_LOGI(TAG, "Communicator keyboard found%s", legacy ? " (first firmware)" : "");
         vga_toast("Communicator keyboard");
     } else if (kbd_read(rep, s_kbd_legacy) != ESP_OK) {
@@ -420,7 +467,7 @@ static void kbd_poll(void)
         ESP_LOGW(TAG, "Communicator keyboard gone");
         return;
     }
-    if (!s_kbd_legacy) kbd_led_apply();
+    if (!s_kbd_legacy) { kbd_led_apply(); kbd_backlight_apply(); kbd_caps_apply(); }
     if (!memcmp(rep, s_kbd_last, 8)) return;
     memcpy(s_kbd_last, rep, 8);
     if (s_kbd_log)

@@ -67,6 +67,16 @@ bool storage_init(void)
     };
     esp_err_t err = esp_vfs_fat_spiflash_mount_rw_wl(DISK_ROOT, "storage", &cfg, &s_wl);
     s_mounted = err == ESP_OK;
+    struct stat sys;
+    if (s_mounted && stat(DISK_ROOT "/System", &sys) != 0) {
+        // Every Bevel OS drive has a System folder. Without one this is the first installation,
+        // or what another firmware left there: the mount can then succeed on a FAT that is not
+        // ours (found full, with no folders, so nothing could be saved). Start from an empty drive.
+        ESP_LOGW("disk", "no System folder: formatting the drive");
+        vga_toast("Preparing the drive...");
+        err = esp_vfs_fat_spiflash_format_rw_wl(DISK_ROOT, "storage");
+        if (err != ESP_OK) ESP_LOGE("disk", "format failed: %s", esp_err_to_name(err));
+    }
     if (!s_mounted) ESP_LOGE("disk", "mount failed: %s", esp_err_to_name(err));
     else {
         // A blank drive (first boot, or reformatted after a power cut damaged it) gets its

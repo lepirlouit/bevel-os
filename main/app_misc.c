@@ -133,7 +133,7 @@ void app_settings(const char *arg)
     s_sd.rate = ui_slider(w, 104, 132, 168, 1, 8, input_repeat_rate / 5);
     s_sd.rate->on_action = set_apply;
 
-    ui_button(w, 4, 162, 110, 22, "Colour &buttons...", set_buttons);
+    ui_button(w, 4, 162, 110, 22, "&Communicator...", set_buttons);
     widget_t *ok = ui_button(w, 128, 162, 72, 22, "OK", set_ok);
     widget_t *ca = ui_button(w, 206, 162, 74, 22, "Cancel", set_cancel);
     w->def_btn = ok; w->cancel_btn = ca;

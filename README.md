@@ -133,8 +133,11 @@ In keys mode (START) the games play with the joystick, B (Space) and A (Ctrl).
 - **Colour buttons**: the Communicator's six colour buttons (F1 red ... F6 purple) open a program
   each (Help, Files, Editor, Terminal, Browser, Sound Recorder by default), unless the window in
   front uses that key itself (F2 renames in Files, F5 refreshes). The LANA LED and the badge's
-  LEDs take the button's colour for a moment. Chosen in Settings > Colour buttons (saved as
-  `button1=`...`button6=` in `settings.ini`).
+  LEDs take the button's colour for a moment. Chosen in Settings > Communicator (saved as
+  `button1=`...`button6=` in `settings.ini`), which also sets the keyboard backlight (register 0x0c,
+  `comm_backlight=`, written again whenever the Communicator is found; Fn+Space still steps it).
+  The Communicator's green LED D8 (register 0x11) shows Caps Lock (Fn + right Shift), at the
+  brightness set in the same window (`comm_caps_led=0..255`).
 - **Bevel menu**: Programs, Games, System and Settings submenus (`.elf` programs from the drive and
   the card go under Programs or Games), then Files and Help. The desktop keeps six icons.
 
@@ -403,7 +406,10 @@ idf.py -p PORT -b 921600 flash          # PORT = the board's COM port, e.g. /dev
 
 Do not run `idf.py set-target`; it would regenerate `sdkconfig`. `idf.py flash` writes the
 bootloader, the partition table and the app. The `storage` partition is not flashed: the
-firmware formats it on first boot and fills it with the bundled files.
+firmware formats it on first boot and fills it with the bundled files. A drive without a
+`System` folder counts as a first boot too and is formatted: after the badge's own firmware, that
+flash can hold a FAT that mounts but is not ours (seen: "0 bytes free", no folders, settings not
+saved). To start again by hand: `esptool.py erase_region 0x5b0000 0x950000`.
 
 The prebuilt apps in `disk/Apps/*.elf` are embedded into the firmware, so the build works without
 building them first.

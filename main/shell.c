@@ -239,8 +239,8 @@ static void inval_switcher(void)
 #define CMD_APP_BASE 100
 #define CMD_SHUTDOWN 1
 #define CMD_SD_APP_BASE 300
-static menu_item_t s_start_items[24];
-static menu_item_t s_prog_items[40];
+static menu_item_t s_start_items[16];
+static menu_item_t s_sub[4][40];          // Programs, Games, System, Settings
 
 static void start_cb(void *ctx, int cmd)
 {
@@ -252,25 +252,37 @@ static void start_cb(void *ctx, int cmd)
     else if (cmd >= CMD_APP_BASE) app_launch(cmd - CMD_APP_BASE, NULL);
 }
 
+// The Bevel menu: four submenus (built-in programs by kind, programs from the drive and the
+// card under Programs or Games), then Files and Help, then Shut Down.
 void shell_open_start_menu(void)
 {
     if (s_start_open && menu_is_open()) { menu_close_all(); return; }
-    int n = 0, p = 0;
+    int cnt[4] = {0};
     for (int i = 0; i < os_app_count; i++) {
-        if (os_apps[i].flags & APP_HIDDEN) continue;
-        menu_item_t it = {os_apps[i].menu_label, CMD_APP_BASE + i, NULL, os_apps[i].icon16, 0};
-        if (os_apps[i].flags & APP_IN_PROGRAMS) s_prog_items[p++] = it;
+        int m = os_apps[i].menu;
+        if ((os_apps[i].flags & APP_HIDDEN) || m == MENU_TOP) continue;
+        s_sub[m - 1][cnt[m - 1]++] = (menu_item_t){os_apps[i].menu_label, CMD_APP_BASE + i, NULL, os_apps[i].icon16, 0};
     }
     int nsd = app_sd_count();
-    if (nsd && p < 38) s_prog_items[p++] = (menu_item_t){"-", 0, NULL, NULL, 0};
-    for (int i = 0; i < nsd && p < 39; i++) {
-        s_prog_items[p++] = (menu_item_t){app_sd_name(i), CMD_SD_APP_BASE + i, NULL, app_sd_is_game(i) ? &icon16_game : &icon16_app, 0};
+    for (int pass = 0; pass < 2; pass++) {          // a line, then the .elf programs of each kind
+        int k = pass ? MENU_GAMES - 1 : MENU_PROGRAMS - 1;
+        bool sep = false;
+        for (int i = 0; i < nsd && cnt[k] < 38; i++) {
+            if (app_sd_is_game(i) != (pass == 1)) continue;
+            if (!sep && cnt[k]) { s_sub[k][cnt[k]++] = (menu_item_t){"-", 0, NULL, NULL, 0}; sep = true; }
+            s_sub[k][cnt[k]++] = (menu_item_t){app_sd_name(i), CMD_SD_APP_BASE + i, NULL, pass ? &icon16_game : &icon16_app, 0};
+        }
     }
-    s_prog_items[p] = (menu_item_t){NULL, 0, NULL, NULL, 0};
-    s_start_items[n++] = (menu_item_t){"&Programs", 0, s_prog_items, &icon16_app, 0};
+    for (int k = 0; k < 4; k++) s_sub[k][cnt[k]] = (menu_item_t){NULL, 0, NULL, NULL, 0};
+
+    static const struct { const char *label; const bitmap_t *icon; } heads[4] = {
+        {"&Programs", &icon16_app}, {"&Games", &icon16_game}, {"S&ystem", &icon16_computer}, {"Se&ttings", &icon16_settings},
+    };
+    int n = 0;
+    for (int k = 0; k < 4; k++) if (cnt[k]) s_start_items[n++] = (menu_item_t){heads[k].label, 0, s_sub[k], heads[k].icon, 0};
     s_start_items[n++] = (menu_item_t){"-", 0, NULL, NULL, 0};
     for (int i = 0; i < os_app_count; i++) {
-        if (os_apps[i].flags & (APP_HIDDEN | APP_IN_PROGRAMS)) continue;
+        if ((os_apps[i].flags & APP_HIDDEN) || os_apps[i].menu != MENU_TOP) continue;
         s_start_items[n++] = (menu_item_t){os_apps[i].menu_label, CMD_APP_BASE + i, NULL, os_apps[i].icon16, 0};
     }
     s_start_items[n++] = (menu_item_t){"-", 0, NULL, NULL, 0};
@@ -408,7 +420,6 @@ bool shell_key(const event_t *e)
         if (wm_active()) wm_window_menu(wm_active());
         return true;
     }
-    if (e->key == K_F1 && !alt && !ctrl) { if (menu_is_open()) menu_close_all(); app_launch_name("Help", NULL); return true; }
     return false;
 }
 

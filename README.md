@@ -70,7 +70,13 @@ boot, so do not touch the stick while the badge starts.
 
 The **Communicator** add-on (I2C address 0x38) works as a full keyboard, with every shortcut from
 the Help window. It can be attached while the OS runs; both the current firmware (key report at
-register 3) and the first one (report on any read) are handled.
+register 3) and the first one (report on any read) are handled. It needs the Communicator
+firmware v1.0.1 or later ([communicator_2024 releases](https://github.com/Fri3dCamp/communicator_2024/releases)):
+the 2024 firmware (USB name "Lana") has no I2C slave and holds SCL low, which also silences the
+motion sensor. Update it over the Communicator's own USB port, unplugged from the badge: hold BOOT
+while plugging it in, then `wchisp flash firmware.bin` (it then shows up as "comm2024"). The serial
+command `i2c` prints the SDA/SCL levels and reads each device on the bus; `aux 0|1` switches the
+3V3_AUX rail (GPIO42), which also feeds the I2C pull-ups.
 
 ### SD card, Retro-Go and the clock
 
@@ -117,6 +123,20 @@ In keys mode (START) the games play with the joystick, B (Space) and A (Ctrl).
 - **IR Remote** (Programs): what the infrared receiver (GPIO11) picks up, timed by the RMT
   peripheral and decoded as NEC, Samsung or Sony SIRC (anything else as raw pulses), with a
   history; the first RGB LED blinks for each frame.
+- **Simon** (desktop, Games): repeat the growing sequence of colours, in the classic four colours
+  (green, red, blue, yellow) or six (plus orange and purple). Each pad has its tone on the buzzer
+  and lights the badge's five LEDs and the Communicator's LED. Played without the Communicator:
+  the joystick is switched to arrow keys while the game is open (up green, right red, down blue,
+  left yellow), A is orange and B purple; between games A switches four/six colours. Also the
+  pointer, arrows/WASD plus Q and E, and the Communicator's colour buttons. Best scores in
+  `/System/simon.dat`.
+- **Colour buttons**: the Communicator's six colour buttons (F1 red ... F6 purple) open a program
+  each (Help, Files, Editor, Terminal, Browser, Sound Recorder by default), unless the window in
+  front uses that key itself (F2 renames in Files, F5 refreshes). The LANA LED and the badge's
+  LEDs take the button's colour for a moment. Chosen in Settings > Colour buttons (saved as
+  `button1=`...`button6=` in `settings.ini`).
+- **Bevel menu**: Programs, Games, System and Settings submenus (`.elf` programs from the drive and
+  the card go under Programs or Games), then Files and Help. The desktop keeps six icons.
 
 ### Badge pins used
 
@@ -165,7 +185,7 @@ toolchain from the `PATH` or from `$IDF_PATH`; run them after changing `apps/`.
 
 Runs on a real badge: display, joystick (with the dead zone and re-centring tuned on it),
 buttons, Wi-Fi-free boot to the desktop in about 0.6 s, the programs above, the motion sensor,
-battery and LEDs. Not yet tried on hardware: the Communicator keyboard and Doom.
+battery and LEDs, the Communicator keyboard (firmware v1.0.2). Not yet tried on hardware: Doom.
 
 Two problems found on the way, both fixed: elf_loader 2.1.0 rounds `.text` up to 4 bytes and
 can then relocate a following 1-byte-aligned `.rodata` as code (strings in an app read back as

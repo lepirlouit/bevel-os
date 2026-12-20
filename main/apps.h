@@ -3,8 +3,10 @@
 #include "wm.h"
 
 #define APP_ON_DESKTOP  1
-#define APP_IN_PROGRAMS 2   // listed under Programs instead of the top of the main menu
 #define APP_HIDDEN      4   // not in menus (opened by file type or shortcut)
+
+// Where an app sits in the Bevel menu
+enum { MENU_TOP, MENU_PROGRAMS, MENU_GAMES, MENU_SYSTEM, MENU_SETTINGS };
 
 typedef struct {
     const char *name;           // unique, also the desktop label
@@ -12,6 +14,7 @@ typedef struct {
     const bitmap_t *icon16, *icon32;
     void (*launch)(const char *arg);
     int flags;
+    int menu;                   // MENU_*
 } app_def_t;
 
 extern const app_def_t os_apps[];
@@ -45,4 +48,6 @@ void app_badge(const char *arg);
 void app_retrogo(const char *arg);
 void app_usbdrive(const char *arg);
 void app_sound(const char *arg);
+void app_buttons(const char *arg);
+void app_simon(const char *arg);
 void app_ir(const char *arg);

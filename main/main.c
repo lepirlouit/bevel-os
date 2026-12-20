@@ -129,6 +129,17 @@ bool os_serial_command(const char *cmd, char *arg)
     if (!strcmp(cmd, "browse")) { ev_call((void (*)(void *))app_browser, strdup(arg)); vTaskDelay(pdMS_TO_TICKS(300)); ev_call_sync(NULL, NULL); return true; }
     if (!strcmp(cmd, "badge")) { badge_input_status(); return true; }
     if (!strcmp(cmd, "hw")) { hw_status_print(); return true; }
+    if (!strcmp(cmd, "kbdlog")) { extern void badge_kbd_log(int on); badge_kbd_log(atoi(arg)); return true; }
+    if (!strcmp(cmd, "commled")) {   // commled R G B (0-255): the Communicator's LANA LED
+        extern void badge_comm_led(uint8_t r, uint8_t g, uint8_t b);
+        int r = 0, g = 0, b = 0;
+        sscanf(arg, "%d %d %d", &r, &g, &b);
+        badge_comm_led(r, g, b);
+        serial_printf("commled %d %d %d\n", r, g, b);
+        return true;
+    }
+    if (!strcmp(cmd, "aux")) { extern void badge_aux_set(int on); badge_aux_set(atoi(arg)); return true; }
+    if (!strcmp(cmd, "i2c")) { extern void badge_i2c_diag(void); badge_i2c_diag(); return true; }
     if (!strcmp(cmd, "joytrace")) { extern void badge_joy_trace(int n); badge_joy_trace(atoi(arg)); return true; }
     // hardware tests in the GUI task (as the Badge window does them): imu, bat, led, status
     if (!strcmp(cmd, "hwgui")) { ev_call_sync(hwgui_test, arg); return true; }

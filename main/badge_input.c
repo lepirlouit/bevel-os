@@ -351,40 +351,81 @@ static void kbd_init(void)
         .flags.enable_internal_pullup = true,
     };
     if (i2c_new_master_bus(&bc, &s_i2c) != ESP_OK) { s_i2c = NULL; return; }
-    i2c_device_config_t dc = {.dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = COMMUNICATOR_ADDR, .scl_speed_hz = 400000};
+    // The Communicator's controller holds SCL low while it prepares a report: with the driver's
+    // default SCL wait the transfer ends in a hardware timeout, and a late interrupt of that
+    // aborted read then writes through a stale buffer pointer (panic in i2c_isr_receive_handler).
+    i2c_device_config_t dc = {.dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = COMMUNICATOR_ADDR,
+                              .scl_speed_hz = 100000, .scl_wait_us = 20000};
     if (i2c_master_bus_add_device(s_i2c, &dc, &s_kbd) != ESP_OK) s_kbd = NULL;
+}
+
+// Every transaction on this bus has a read in it. ESP-IDF 5.5's I2C master keeps a "contains read"
+// flag set after a read that failed, and the next transaction without a read (i2c_master_probe,
+// a plain transmit) then has its interrupt copy bytes through a null pointer: a panic in
+// i2c_isr_receive_handler. So the keyboard is looked for by reading a report, not by probing.
+static bool s_kbd_log;                                    // serial command "kbdlog 1"
+
+// The LANA module's RGB LED (register 0x0e: R, G, B). Requests from any task are written by the
+// badge task right after a successful report read: the write then carries a read too (see above).
+static volatile uint32_t s_led_req = UINT32_MAX;         // 0x00RRGGBB, or none
+static uint32_t s_led_idle;                               // its colour when the keyboard was found
+void badge_comm_led(uint8_t r, uint8_t g, uint8_t b) { s_led_req = (uint32_t)r << 16 | g << 8 | b; }
+void badge_comm_led_idle(void) { s_led_req = s_led_idle; }
+
+static void kbd_led_apply(void)
+{
+    uint32_t c = s_led_req;
+    if (c == UINT32_MAX) return;
+    s_led_req = UINT32_MAX;
+    const uint8_t w[4] = {0x0e, c >> 16, c >> 8, c};
+    uint8_t dummy;
+    if (i2c_master_transmit_receive(s_kbd, w, 4, &dummy, 1, 50) != ESP_OK) i2c_master_bus_reset(s_i2c);
+}
+void badge_kbd_log(int on) { s_kbd_log = on; serial_printf("kbdlog %s\n", on ? "on" : "off"); }
+
+static esp_err_t kbd_read(uint8_t rep[8], bool legacy)
+{
+    static const uint8_t reg = 3;                             // key report register
+    return legacy ? i2c_master_receive(s_kbd, rep, 8, 50)
+                  : i2c_master_transmit_receive(s_kbd, &reg, 1, rep, 8, 50);
 }
 
 static void kbd_poll(void)
 {
     if (!s_kbd) return;
+    uint8_t rep[8];
     if (!s_kbd_present) {
         if (s_kbd_retry-- > 0) return;
         s_kbd_retry = 1000 / TICK_MS;                         // look again in a second
-        if (i2c_master_probe(s_i2c, COMMUNICATOR_ADDR, 20) != ESP_OK) return;
+        bool legacy = false;
+        if (kbd_read(rep, false) != ESP_OK) {
+            i2c_master_bus_reset(s_i2c);
+            if (kbd_read(rep, true) != ESP_OK) { i2c_master_bus_reset(s_i2c); return; }
+            legacy = true;
+        }
         s_kbd_present = true;
-        s_kbd_legacy = false;
+        s_kbd_legacy = legacy;
         memset(s_kbd_last, 0, sizeof(s_kbd_last));
-        ESP_LOGI(TAG, "Communicator keyboard found");
+        static const uint8_t led_reg = 0x0e;
+        uint8_t rgb[3];
+        if (!legacy && i2c_master_transmit_receive(s_kbd, &led_reg, 1, rgb, 3, 50) == ESP_OK)
+            s_led_idle = (uint32_t)rgb[0] << 16 | rgb[1] << 8 | rgb[2];
+        ESP_LOGI(TAG, "Communicator keyboard found%s", legacy ? " (first firmware)" : "");
         vga_toast("Communicator keyboard");
-    }
-    uint8_t rep[8];
-    static const uint8_t reg = 3;                             // key report register
-    esp_err_t err = s_kbd_legacy ? i2c_master_receive(s_kbd, rep, 8, 20)
-                                 : i2c_master_transmit_receive(s_kbd, &reg, 1, rep, 8, 20);
-    if (err != ESP_OK && !s_kbd_legacy) {
-        err = i2c_master_receive(s_kbd, rep, 8, 20);
-        if (err == ESP_OK) s_kbd_legacy = true;
-    }
-    if (err != ESP_OK) {
+    } else if (kbd_read(rep, s_kbd_legacy) != ESP_OK) {
+        i2c_master_bus_reset(s_i2c);                          // free the bus and the driver's state
         s_kbd_present = false;
         static const uint8_t none[6];
         input_kbd_report(0, none, 6);                         // release anything it was holding
         ESP_LOGW(TAG, "Communicator keyboard gone");
         return;
     }
+    if (!s_kbd_legacy) kbd_led_apply();
     if (!memcmp(rep, s_kbd_last, 8)) return;
     memcpy(s_kbd_last, rep, 8);
+    if (s_kbd_log)
+        serial_printf("kbd: mod %02x keys %02x %02x %02x %02x %02x %02x\n",
+                      rep[0], rep[2], rep[3], rep[4], rep[5], rep[6], rep[7]);
     input_kbd_report(rep[0], rep + 2, 6);
 }
 
@@ -413,6 +454,8 @@ void badge_input_start(void)
 }
 
 i2c_master_bus_handle_t badge_i2c_bus(void) { return s_i2c; }
+bool badge_joy_keys(void) { return s_keys_mode; }
+void badge_joy_set_keys(bool keys) { set_mode(keys); }
 bool badge_communicator_present(void) { return s_kbd_present; }   // its keyboard answers on I2C   // shared with badge_hw.c
 
 // "badge" serial command: raw state, for checking the hardware
@@ -423,4 +466,42 @@ void badge_input_status(void)
     serial_printf("joystick raw %d,%d centre %d,%d | buttons:%s | mode %s | communicator %s%s\n", s_raw_x, s_raw_y,
                   s_joy_cx, s_joy_cy, b[0] ? b : " none", s_keys_mode ? "keys" : "pointer",
                   s_kbd_present ? "present" : "absent", s_kbd_present && s_kbd_legacy ? " (legacy reads)" : "");
+}
+
+// Serial command "i2c": line levels and a register read from each device on the badge bus.
+// Only reads (see kbd_read), so a failed one cannot set off the driver's null-pointer panic.
+void badge_i2c_diag(void)
+{
+    serial_printf("i2c: SDA(%d)=%d SCL(%d)=%d AUX(%d)=%d bus %s\n", PIN_I2C_SDA, gpio_get_level(PIN_I2C_SDA),
+                  PIN_I2C_SCL, gpio_get_level(PIN_I2C_SCL), PIN_AUX_PWR, gpio_get_level(PIN_AUX_PWR),
+                  s_i2c ? "up" : "none");
+    if (!s_i2c) return;
+    static const uint16_t addr[] = {COMMUNICATOR_ADDR, 0x6a, 0x6b};
+    for (int i = 0; i < 3; i++) {
+        i2c_device_config_t dc = {.dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = addr[i],
+                                  .scl_speed_hz = 100000, .scl_wait_us = 20000};
+        i2c_master_dev_handle_t d;
+        if (i2c_master_bus_add_device(s_i2c, &dc, &d) != ESP_OK) continue;
+        uint8_t reg = addr[i] == COMMUNICATOR_ADDR ? 0x00 : 0x0f, v[3] = {0};   // version / WHO_AM_I
+        esp_err_t e1 = i2c_master_transmit_receive(d, &reg, 1, v, addr[i] == COMMUNICATOR_ADDR ? 3 : 1, 100);
+        if (e1 != ESP_OK) i2c_master_bus_reset(s_i2c);
+        uint8_t r1 = 0;
+        esp_err_t e2 = i2c_master_receive(d, &r1, 1, 100);
+        if (e2 != ESP_OK) i2c_master_bus_reset(s_i2c);
+        serial_printf("i2c 0x%02x: reg 0x%02x -> %s %02x %02x %02x | plain read -> %s %02x\n", addr[i], reg,
+                      esp_err_to_name(e1), v[0], v[1], v[2], esp_err_to_name(e2), r1);
+        i2c_master_bus_rm_device(d);
+    }
+    serial_printf("i2c: SDA=%d SCL=%d after\n", gpio_get_level(PIN_I2C_SDA), gpio_get_level(PIN_I2C_SCL));
+}
+
+// Serial command "aux 0|1": drive GPIO42, which the badge schematic labels "AUX Power" (the 3V3_AUX
+// rail on pin 1 of the add-on connector).
+void badge_aux_set(int on)
+{
+    gpio_set_direction(PIN_AUX_PWR, GPIO_MODE_INPUT_OUTPUT);
+    gpio_set_level(PIN_AUX_PWR, on);
+    vTaskDelay(pdMS_TO_TICKS(100));
+    serial_printf("aux: GPIO%d=%d SCL=%d SDA=%d\n", PIN_AUX_PWR, gpio_get_level(PIN_AUX_PWR),
+                  gpio_get_level(PIN_I2C_SCL), gpio_get_level(PIN_I2C_SDA));
 }

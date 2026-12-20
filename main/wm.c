@@ -6,6 +6,7 @@
 #include "vga.h"
 #include "os.h"
 #include "esp_heap_caps.h"
+#include "launchers.h"
 
 static window_t *s_bottom, *s_top;      // z-order
 static window_t *s_dead;                // destroyed, not yet freed (linked via ->next)
@@ -718,7 +719,7 @@ static void handle_key(const event_t *e)
     if (menu_is_open()) { if (e->down) menu_key(e); s_alt_clean = false; return; }
     if (s_drag.mode >= 3) { if (e->down) kb_move_key(e); return; }
     if (s_drag.mode) return;
-    if (shell_has_focus() || !s_active) { if (e->down) shell_focus_key(e); return; }
+    if (shell_has_focus() || !s_active) { if (e->down && !launcher_key(e)) shell_focus_key(e); return; }
     window_t *w = s_active;
     if (menubar_key(w, e)) return;
     widget_t *f = w->focus;
@@ -748,6 +749,7 @@ static void handle_key(const event_t *e)
         if (e->key == K_RIGHT || e->key == K_DOWN) focus_step(w, false);
         else if (e->key == K_LEFT || e->key == K_UP) focus_step(w, true);
     }
+    launcher_key(e);   // a colour button the window did not use
 }
 
 // ---------------------------------------------------------------- mouse

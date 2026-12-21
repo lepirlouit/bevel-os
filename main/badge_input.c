@@ -554,6 +554,15 @@ void badge_input_start(void)
 i2c_master_bus_handle_t badge_i2c_bus(void) { return s_i2c; }
 bool badge_joy_keys(void) { return s_keys_mode; }
 void badge_joy_set_keys(bool keys) { set_mode(keys); }
+// "Firmware v1.0.2" for the Communicator window; "(update needed)" below COMM_FW_MIN.
+void badge_comm_firmware_text(char *out, int n)
+{
+    int fw = s_kbd_fw[0] << 16 | s_kbd_fw[1] << 8 | s_kbd_fw[2];
+    if (!s_kbd_present) snprintf(out, n, s_kbd_scl_low >= 3 ? "Firmware 2024\n(update needed)" : "Not connected");
+    else if (s_kbd_legacy || !fw) snprintf(out, n, "Firmware v1.0.0\n(update needed)");
+    else snprintf(out, n, "Firmware v%d.%d.%d%s", s_kbd_fw[0], s_kbd_fw[1], s_kbd_fw[2], fw < COMM_FW_MIN ? "\n(update needed)" : "");
+}
+
 bool badge_communicator_present(void) { return s_kbd_present; }   // its keyboard answers on I2C   // shared with badge_hw.c
 
 // "badge" serial command: raw state, for checking the hardware

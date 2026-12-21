@@ -20,6 +20,7 @@ void badge_comm_backlight_keep(int pct);
 int badge_comm_backlight_get(void);
 void badge_comm_caps_led(int level);
 void badge_comm_caps_preview(bool on);
+void badge_comm_firmware_text(char *out, int n);
 bool settings_save(void);                                // app_misc.c
 
 // Colours as the Communicator firmware shows them for Fn + F1..F6
@@ -213,9 +214,24 @@ static void on_cancel(widget_t *w, int code)
     wm_destroy(s_win);
 }
 
+static widget_t *s_fw_label;
+static int s_fw_timer = -1;
+
+// the firmware version, and whether it is connected at all (it can be plugged in meanwhile)
+static void fw_label(void *arg)
+{
+    char t[48];
+    badge_comm_firmware_text(t, sizeof(t));
+    bool two = strchr(t, '\n') != NULL;                     // "(update needed)" on a second line
+    ui_set_rect(s_fw_label, 6, two ? 157 : 164, 120, two ? 28 : 14);
+    ui_set_text(s_fw_label, t);
+    bl_label();
+}
+
 static bool on_close(window_t *w) { on_cancel(NULL, 0); return false; }
 static void on_destroy(window_t *w)
 {
+    if (s_fw_timer >= 0) { timer_del(s_fw_timer); s_fw_timer = -1; }
     if (s_preview_timer >= 0) { timer_del(s_preview_timer); s_preview_timer = -1; }
     badge_comm_caps_preview(false);
     s_win = NULL;
@@ -255,6 +271,9 @@ void app_buttons(const char *arg)
     s_caps_slider = ui_slider(w, 136, 134, 142, 0, 5, (s_caps_led + 25) / 51);
     s_caps_slider->on_action = on_caps;
     caps_label();
+    s_fw_label = ui_label(w, 6, 164, 120, 14, "");
+    fw_label(NULL);
+    s_fw_timer = timer_add(1000, true, fw_label, NULL);
     widget_t *ok = ui_button(w, 128, 160, 72, 22, "OK", on_ok);
     widget_t *ca = ui_button(w, 206, 160, 72, 22, "Cancel", on_cancel);
     w->def_btn = ok; w->cancel_btn = ca;

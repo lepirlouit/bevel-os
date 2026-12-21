@@ -15,6 +15,15 @@ bool audio_busy(void);
 int  audio_position(void);          // samples recorded or played so far
 int  audio_level(void);             // 0..100, peak of the last ~30 ms
 void audio_set_volume(int percent); // playback, 0..100
+void audio_set_volume_pm(int permille); // the same in 1/1000, for quiet levels
+
+// Streamed playback (web radio): open at a rate, then write 16-bit mono samples from your own task;
+// a write blocks until the I2S buffers take them. audio_stream_write returns false once
+// audio_stop() asked to stop (then close). audio_stream_rate changes the rate of an open stream.
+bool audio_stream_open(int rate);
+bool audio_stream_write(const int16_t *buf, int n);
+bool audio_stream_rate(int rate);
+void audio_stream_close(void);
 
 // WAV files: 16-bit mono written; PCM 8/16-bit, mono/stereo, any rate read (converted to 16-bit
 // mono). Loaded buffers are in PSRAM (caller frees).

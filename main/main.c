@@ -64,6 +64,13 @@ static void hwgui_test(void *arg)
     else if (!strcmp(what, "status")) hw_status_led(!hw_status_led_get());
 }
 
+static void run_app(void *p)
+{
+    char *name = p, *bar = strchr(name, '|');
+    if (bar) *bar++ = 0;
+    app_launch_name(name, bar ? bar : "");
+}
+
 bool os_serial_command(const char *cmd, char *arg)
 {
     if (!strcmp(cmd, "perf")) { ev_call_sync(run_perf, arg); ev_call_sync(NULL, NULL); return true; }
@@ -124,6 +131,15 @@ bool os_serial_command(const char *cmd, char *arg)
         net_status_t st;
         net_status(&st);
         serial_printf("net: state %d ssid \"%s\" ip %s rssi %d\n", st.state, st.ssid, st.ip, st.rssi);
+        return true;
+    }
+    if (!strcmp(cmd, "run")) {
+        // run <app name>[|<argument>]: open a built-in app, like the Bevel menu
+        static char buf[600];
+        strlcpy(buf, arg, sizeof(buf));
+        ev_call(run_app, buf);
+        vTaskDelay(pdMS_TO_TICKS(300));
+        ev_call_sync(NULL, NULL);
         return true;
     }
     if (!strcmp(cmd, "browse")) { ev_call((void (*)(void *))app_browser, strdup(arg)); vTaskDelay(pdMS_TO_TICKS(300)); ev_call_sync(NULL, NULL); return true; }

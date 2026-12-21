@@ -124,6 +124,17 @@ In keys mode (START) the games play with the joystick, B (Space) and A (Ctrl).
   (on the SD card in `Sounds` when there is one, else in `Documents`). Files opens `.wav` files
   with it (PCM 8/16-bit, mono or stereo, any rate). The two share the word-select pin, so only one
   direction runs at a time. Needs the Communicator add-on.
+- **Web Radio** (Programs, `main/app_radio.c`): internet radio through the Communicator's
+  speaker. Belgian stations built in (NRJ Belgique, Radio Contact, Fun Radio, Qmusic, MNM, Musiq3,
+  La Premiere, Classic 21, Tipik, Bel RTL, Nostalgie, Studio Brussel, Radio 1, Joe, Klara); more
+  as `Name|URL` lines in `/System/Radios.txt` (the More... button opens it in the Editor). MP3 and
+  AAC / HE-AAC streams over HTTP or HTTPS, decoded by Espressif's `esp_audio_codec` component
+  (binary, Espressif licence: for Espressif chips only) and mixed to mono. A network task (stack
+  in PSRAM) fills a 192 KB ring buffer in PSRAM and takes out the ICY metadata (the title now
+  playing); the decoder task starts after about 2 s of sound and buffers again if the network
+  falls behind; a dropped stream is reconnected. The serial command `run Web Radio|MNM` (or a
+  stream's URL) opens it playing. Not `xStreamBufferCreateWithCaps`: its delete in IDF 5.5.3
+  frees the buffer twice.
 - **IR Remote** (Programs): what the infrared receiver (GPIO11) picks up, timed by the RMT
   peripheral and decoded as NEC, Samsung or Sony SIRC (anything else as raw pulses), with a
   history; the first RGB LED blinks for each frame.
@@ -442,6 +453,7 @@ ESP-IDF Python environment has it). The port comes from `BV_PORT`, otherwise the
 python3 tools/bv.py daemon &                         # hold the port
 python3 tools/bv.py dump screen.png                  # pixel-exact screenshot
 python3 tools/bv.py cmd "key ctrl+esc"               # inject a key (commands: handle_line() in main/serial.c)
+python3 tools/bv.py cmd "run Web Radio|MNM"         # open a built-in app, with an argument
 python3 tools/bv.py put local.txt /disk/Documents/local.txt   # copy a file to the drive
 python3 tools/bv.py quit                             # release the port before flashing
 ```

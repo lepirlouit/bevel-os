@@ -52,3 +52,4 @@ void app_buttons(const char *arg);
 void app_simon(const char *arg);
 void app_ir(const char *arg);
 void app_ssh(const char *arg);
+void app_radio(const char *arg);

@@ -32,6 +32,16 @@ dependencies:
     - esp32c61
     - esp32p4
     version: 2.1.0
+  espressif/esp_audio_codec:
+    component_hash: 97643cfbc71e68b2bbf6aeaf91d1a5e385ece2accf94660710584c985dd3e1fc
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=4.4'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 2.7.0
   espressif/esp_tinyusb:
     component_hash: 6a50305bc61c7a361da8c0833642be824e92dacb0a6001719a832a4e96e471bf
     dependencies:
@@ -85,10 +95,11 @@ dependencies:
     version: 1.1.0
 direct_dependencies:
 - espressif/elf_loader
+- espressif/esp_audio_codec
 - espressif/esp_tinyusb
 - espressif/led_strip
 - idf
 - skuodi/libssh2_esp
-manifest_hash: 95ee62c2815e8ed5ef69f50737b5a6da386d296a60a9c3babaf3cf2c965d7a91
+manifest_hash: ede47e64e1d8ff0d7a7a569860ba244ae42b18a0317e132c66ddf1fcef3dea71
 target: esp32s3
 version: 2.0.0

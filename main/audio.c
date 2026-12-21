@@ -26,7 +26,7 @@ static const char *TAG = "audio";
 static i2s_chan_handle_t s_ch;
 static TaskHandle_t s_task;
 static volatile bool s_stop, s_busy;
-static volatile int s_pos, s_level, s_volume = 70;
+static volatile int s_pos, s_level, s_volume = 700;   // volume in 1/1000
 static int16_t *s_buf;
 static const int16_t *s_play;
 static int s_n, s_rate;
@@ -34,7 +34,8 @@ static int s_n, s_rate;
 int audio_position(void) { return s_pos; }
 int audio_level(void) { return s_level; }
 bool audio_busy(void) { return s_busy; }
-void audio_set_volume(int v) { s_volume = v < 0 ? 0 : v > 100 ? 100 : v; }
+void audio_set_volume(int v) { s_volume = v < 0 ? 0 : v > 100 ? 1000 : v * 10; }
+void audio_set_volume_pm(int v) { s_volume = v < 0 ? 0 : v > 1000 ? 1000 : v; }
 
 static void close_channel(void)
 {
@@ -93,7 +94,7 @@ static void play_task(void *arg)
     while (!s_stop && s_pos < s_n) {
         int k = s_n - s_pos < 512 ? s_n - s_pos : 512, peak = 0;
         for (int i = 0; i < k; i++) {
-            int32_t v = s_play[s_pos + i] * s_volume / 100;
+            int32_t v = s_play[s_pos + i] * s_volume / 1000;
             out[i] = (int16_t)v;
             int a = v < 0 ? -v : v;
             if (a > peak) peak = a;
@@ -153,6 +154,57 @@ bool audio_play_start(const int16_t *buf, int n, int rate)
     s_play = buf; s_n = n; s_rate = rate; s_pos = 0; s_stop = false; s_busy = true;
     xTaskCreatePinnedToCore(play_task, "play", 4096, NULL, 4, &s_task, SYS_CORE);
     return true;
+}
+
+bool audio_stream_open(int rate)
+{
+    if (s_busy) return false;
+    if (!open_channel(false, rate)) return false;
+    s_rate = rate; s_pos = 0; s_stop = false; s_busy = true; s_task = NULL;
+    return true;
+}
+
+bool audio_stream_rate(int rate)
+{
+    if (!s_ch) return false;
+    if (rate == s_rate) return true;
+    close_channel();
+    if (!open_channel(false, rate)) return false;
+    s_rate = rate;
+    return true;
+}
+
+bool audio_stream_write(const int16_t *buf, int n)
+{
+    static int16_t out[512];
+    while (n > 0) {
+        if (s_stop || !s_ch) return false;
+        int k = n < 512 ? n : 512, peak = 0;
+        for (int i = 0; i < k; i++) {
+            int32_t v = buf[i] * s_volume / 1000;
+            out[i] = (int16_t)v;
+            int a = v < 0 ? -v : v;
+            if (a > peak) peak = a;
+        }
+        size_t done = 0;
+        i2s_channel_write(s_ch, out, k * 2, &done, pdMS_TO_TICKS(500));
+        s_pos += done / 2;
+        s_level = peak * 100 / 32768;
+        buf += k; n -= k;
+    }
+    return !s_stop;
+}
+
+void audio_stream_close(void)
+{
+    if (s_ch) {
+        static int16_t zero[512];
+        size_t done;
+        for (int i = 0; i < 4; i++) i2s_channel_write(s_ch, zero, sizeof(zero), &done, pdMS_TO_TICKS(200));
+    }
+    close_channel();
+    s_level = 0;
+    s_busy = false;
 }
 
 void audio_stop(void)

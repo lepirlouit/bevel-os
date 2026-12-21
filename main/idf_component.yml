@@ -18,3 +18,4 @@ dependencies:
   espressif/led_strip: "^3.0.0"
   espressif/esp_tinyusb: "~1.7.0"
   skuodi/libssh2_esp: "~1.1.0"
+  espressif/esp_audio_codec: "~2.7.0"

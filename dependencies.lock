@@ -76,11 +76,19 @@ dependencies:
     source:
       type: idf
     version: 5.5.3
+  skuodi/libssh2_esp:
+    component_hash: d3a77203c7a8978869ffc43a148f687c6165ec27b1c01caae0ccceaaa281fcca
+    dependencies: []
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.1.0
 direct_dependencies:
 - espressif/elf_loader
 - espressif/esp_tinyusb
 - espressif/led_strip
 - idf
-manifest_hash: 8edf925fad49bfcd45b20532088f59257a0be14ab57b9840e68ca9c5c12e4f49
+- skuodi/libssh2_esp
+manifest_hash: 95ee62c2815e8ed5ef69f50737b5a6da386d296a60a9c3babaf3cf2c965d7a91
 target: esp32s3
 version: 2.0.0

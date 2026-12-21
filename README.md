@@ -88,6 +88,10 @@ command `i2c` prints the SDA/SCL levels and reads each device on the bus; `aux 0
   (`tools/flash_retrogo.sh`, the Fri3d `badge_retro-go` release v1.42-4+fri3d). The **Retro-Go**
   desktop icon restarts into it; its **Boot Fri3d App** (START+MENU) comes back to Bevel OS, which
   is the `ota_0` partition it returns to. Games and Retro-Go's settings are on the SD card.
+  If the badge keeps coming back to Retro-Go, Bevel OS in `ota_0` is damaged (an interrupted flash:
+  the boot log says "OTA app partition slot 0 is not bootable") and the bootloader falls back to
+  Retro-Go. Flash it again (`idf.py app-flash`), and select it if needed with
+  `otatool.py switch_ota_partition --slot 0`. Only one program may use the badge's port at a time.
 - **USB Drive**: the desktop icon lends the drive to a computer as a USB stick ("Bevel OS drive"),
   so programs (`.elf` into `Apps`) and files can be copied without flashing. The drive is unmounted,
   the USB-C port switches from the serial console to the USB OTG controller (TinyUSB mass storage
@@ -123,6 +127,18 @@ In keys mode (START) the games play with the joystick, B (Space) and A (Ctrl).
 - **IR Remote** (Programs): what the infrared receiver (GPIO11) picks up, timed by the RMT
   peripheral and decoded as NEC, Samsung or Sony SIRC (anything else as raw pulses), with a
   history; the first RGB LED blinks for each frame.
+- **SSH Client** (Programs, `main/app_ssh.c`): a terminal to another computer over Wi-Fi. libssh2
+  on mbedTLS (component `skuodi/libssh2_esp`), an xterm-style screen (`TERM=xterm-256color`: 256
+  colours, UTF-8, line drawing, the alternate screen of vi, less, htop) and 300 lines of
+  scrollback (Shift+PgUp/PgDn, the wheel). Three text sizes from the public-domain X11 misc-fixed
+  fonts (4x6: 78 columns, 5x8, 6x10; `tools/pcf2c.py` makes `main/term_font.c`). Logs in with a
+  key file (`/System/ssh/id_ecdsa` or `id_rsa`, without passphrase; no ed25519 with mbedTLS), a
+  password or keyboard-interactive. Server keys are kept in `/System/known_hosts` (OpenSSH
+  format): a new one is shown (SHA256) and asked about, a changed one refuses the connection. The
+  last host, user, port and text size are in `/System/ssh.ini`. Right-click or the Menu key:
+  paste (also Ctrl+Shift+V), text size, connect, disconnect; Enter connects again after the end.
+  A tap of the Communicator's ANY key (the GUI key) is Esc in this window (windows with
+  `WIN_GUI_ESC`); Ctrl+Esc still opens the Bevel menu.
 - **Simon** (desktop, Games): repeat the growing sequence of colours, in the classic four colours
   (green, red, blue, yellow) or six (plus orange and purple). Each pad has its tone on the buzzer
   and lights the badge's five LEDs and the Communicator's LED. Played without the Communicator:

@@ -2427,6 +2427,13 @@ CONFIG_TINYUSB_NET_MODE_NONE=y
 CONFIG_TINYUSB_VENDOR_COUNT=0
 # end of Vendor Specific Interface
 # end of TinyUSB Stack
+
+#
+# libssh2
+#
+CONFIG_LIBSSH2_CRYPTO_ENGINE_MBEDTLS=y
+# CONFIG_LIBSSH2_DEBUG_ENABLE is not set
+# end of libssh2
 # end of Component config
 
 # CONFIG_IDF_EXPERIMENTAL_FEATURES is not set

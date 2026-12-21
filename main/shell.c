@@ -398,7 +398,12 @@ bool shell_key(const event_t *e)
     }
     if (is_gui) {
         if (e->down) { if (!e->repeat) s_gui_clean = true; }
-        else if (s_gui_clean) { s_gui_clean = false; shell_open_start_menu(); }
+        else if (s_gui_clean) {
+            s_gui_clean = false;
+            window_t *w = wm_active();
+            if (w && (w->flags & WIN_GUI_ESC) && !menu_is_open()) { input_key(K_ESC, true); input_key(K_ESC, false); }
+            else shell_open_start_menu();
+        }
         return true;
     }
     if (!e->down) return false;

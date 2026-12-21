@@ -46,6 +46,7 @@ bool menu_is_open(void);
 #define WIN_DEAD        0x0080   // closed, waiting to be freed
 #define WIN_HUNG        0x0100   // app not responding (shown in the title)
 #define WIN_FULLSCREEN  0x0400   // the whole screen, no frame; the taskbar hides while it is on top
+#define WIN_GUI_ESC     0x0200   // a tap of the GUI key (ANY on the Communicator) is Esc here, not the menu
 
 struct window {
     window_t *prev, *next;          // z-order, next = above

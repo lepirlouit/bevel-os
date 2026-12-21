@@ -451,6 +451,10 @@ whether the clock was set over the network), the Wi-Fi state (`net_state`), an H
 (`http_get`, blocking; the app is not marked "not responding" while it waits) and the badge's
 joystick mode (`joystick_keys`: arrow keys or pointer, put back when the app ends).
 
+Version 3 adds `fullscreen(on)`: the window covers the whole screen (296 x 240), without frame;
+the taskbar hides while it is the top window and comes back when another one is in front. The
+canvas is replaced by one of the new size: call `canvas()` again, then draw.
+
 ## Doom
 
 Doom is a loadable app built from [doomgeneric](https://github.com/ozkl/doomgeneric) (GPL v2,

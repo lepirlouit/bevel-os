@@ -49,6 +49,7 @@ typedef struct {
     widget_t *canvas_w;
     uint8_t *canvas;
     int cw, ch;
+    int win_w, win_h;               // canvas size of the window (fullscreen() comes back to it)
     gfx_t g;
     QueueHandle_t q;
     volatile int in_api;
@@ -143,7 +144,7 @@ static void gui_open(void *arg)
     a->canvas = heap_caps_aligned_alloc(16, r->w * r->h + 16, MALLOC_CAP_SPIRAM);
     if (!a->canvas) return;
     memset(a->canvas, 0, r->w * r->h);
-    a->cw = r->w; a->ch = r->h;
+    a->cw = a->win_w = r->w; a->ch = a->win_h = r->h;
     gfx_init(&a->g, a->canvas, a->cw, 0, 0, a->cw, a->ch);
     window_t *w = wm_create(r->title, r->w, r->h, 0);
     if (!w) return;
@@ -408,6 +409,37 @@ static int api_joystick_keys(int on)
     return r.res;
 }
 
+typedef struct { app_t *a; int on, res; } fs_req_t;
+static void gui_fullscreen(void *arg)
+{
+    fs_req_t *r = arg;
+    app_t *a = r->a;
+    r->res = -1;
+    if (!a->win || !a->canvas_w) return;
+    int w = r->on ? VGA_W : a->win_w, h = r->on ? VGA_H : a->win_h;
+    if (w != a->cw || h != a->ch) {
+        uint8_t *c = heap_caps_aligned_alloc(16, w * h + 16, MALLOC_CAP_SPIRAM);
+        if (!c) return;
+        memset(c, 0, w * h);
+        free(a->canvas);            // the app is waiting in this call: nobody draws into it now
+        a->canvas = c;
+        a->cw = w; a->ch = h;
+        gfx_init(&a->g, a->canvas, w, 0, 0, w, h);
+        ui_set_rect(a->canvas_w, 0, 0, w, h);
+    }
+    wm_fullscreen(a->win, r->on != 0);
+    r->res = 0;
+}
+
+static int api_fullscreen(int on)
+{
+    ENTER_R(-1);
+    fs_req_t r = {a, on != 0, -1};
+    ev_call_sync(gui_fullscreen, &r);
+    LEAVE;
+    return r.res;
+}
+
 static uint8_t *api_canvas(int *w, int *h)
 {
     app_t *a = cur_app();
@@ -548,6 +580,7 @@ static const bevel_api_t s_api = {
     api_text, api_text_width, api_blit, api_bevel, api_flush, api_flush_rect, api_file_read, api_file_write,
     api_ticks, api_sleep, api_random, api_alloc, api_free, api_msgbox, api_log, api_canvas,
     api_time_get, api_net_state, api_http_get, api_joystick_keys,
+    api_fullscreen,
 };
 
 // ---------------------------------------------------------------- lifecycle

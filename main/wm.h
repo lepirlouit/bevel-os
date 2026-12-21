@@ -45,6 +45,7 @@ bool menu_is_open(void);
 #define WIN_HIDDEN      0x0040
 #define WIN_DEAD        0x0080   // closed, waiting to be freed
 #define WIN_HUNG        0x0100   // app not responding (shown in the title)
+#define WIN_FULLSCREEN  0x0400   // the whole screen, no frame; the taskbar hides while it is on top
 
 struct window {
     window_t *prev, *next;          // z-order, next = above
@@ -83,6 +84,7 @@ void wm_destroy(window_t *w);          // unconditional
 void wm_activate(window_t *w);         // raise + focus (restores if minimised); NULL = desktop
 void wm_minimize(window_t *w);
 void wm_maximize(window_t *w, bool on);
+void wm_fullscreen(window_t *w, bool on);  // client = the whole screen (VGA_W x VGA_H); off restores
 void wm_move(window_t *w, int x, int y);
 void wm_resize(window_t *w, int fw, int fh);
 void wm_set_title(window_t *w, const char *title);

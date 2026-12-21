@@ -9,7 +9,7 @@
 #pragma once
 #include <stdint.h>
 
-#define BEVEL_API_VERSION 2   // 2 added time_get, net_state, http_get, joystick_keys
+#define BEVEL_API_VERSION 3   // 2 added time_get, net_state, http_get, joystick_keys; 3 fullscreen
 #define BV_RGB(r, g, b) ((uint8_t)((((b) & 3) << 4) | (((g) & 3) << 2) | ((r) & 3)))  // each 0..3
 
 enum { BV_NONE = 0, BV_KEY_DOWN, BV_KEY_UP, BV_MOUSE_DOWN, BV_MOUSE_UP, BV_MOUSE_MOVE, BV_CLOSE };
@@ -86,6 +86,11 @@ typedef struct bevel_api {
     // the badge's joystick: 1 arrow keys, 0 pointer, -1 only ask. Returns the mode before the
     // call. The mode the app found is put back when it ends.
     int  (*joystick_keys)(int on);
+    // ---- version 3
+    // 1: the window covers the whole screen (no frame, no taskbar while it is on top), 0: back to
+    // the window. The canvas is replaced by one of the new size (cleared): call canvas() again for
+    // its address and size, then draw. Returns 0 on success.
+    int  (*fullscreen)(int on);
 } bevel_api_t;
 
 int app_main(const bevel_api_t *os, const char *arg);

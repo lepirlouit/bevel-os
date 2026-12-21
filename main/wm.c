@@ -116,17 +116,22 @@ const char *clip_get(int *len)
 // ---------------------------------------------------------------- geometry
 
 static inline bool visible(const window_t *w) { return !(w->flags & (WIN_HIDDEN | WIN_MINIMIZED | WIN_DEAD)); }
-static inline int top_h(const window_t *w) { return BORDER_W + TITLE_H + 1 + (w->menubar ? MENUBAR_H : 0); }
+static inline bool fullscreen(const window_t *w) { return w->flags & WIN_FULLSCREEN; }
+static inline int border_w(const window_t *w) { return fullscreen(w) ? 0 : BORDER_W; }
+static inline int top_h(const window_t *w) { return fullscreen(w) ? 0 : BORDER_W + TITLE_H + 1 + (w->menubar ? MENUBAR_H : 0); }
 
 void wm_client_rect(const window_t *w, rect_t *out)
 {
-    out->x = w->r.x + BORDER_W;
+    out->x = w->r.x + border_w(w);
     out->y = w->r.y + top_h(w);
-    out->w = w->r.w - 2 * BORDER_W;
-    out->h = w->r.h - top_h(w) - BORDER_W;
+    out->w = w->r.w - 2 * border_w(w);
+    out->h = w->r.h - top_h(w) - border_w(w);
 }
-int wm_client_w(const window_t *w) { return w->r.w - 2 * BORDER_W; }
-int wm_client_h(const window_t *w) { return w->r.h - top_h(w) - BORDER_W; }
+int wm_client_w(const window_t *w) { return w->r.w - 2 * border_w(w); }
+int wm_client_h(const window_t *w) { return w->r.h - top_h(w) - border_w(w); }
+
+// the topmost visible window covers the whole screen: no taskbar, the bottom rows are the window's
+static bool top_fullscreen(void);
 
 static void title_rect(const window_t *w, rect_t *t)
 {
@@ -138,6 +143,7 @@ static void title_rect(const window_t *w, rect_t *t)
 // which: HT_CLOSE, HT_MAX, HT_MIN. Returns false if the window does not have that button.
 static bool tbtn_rect(const window_t *w, int which, rect_t *b)
 {
+    if (fullscreen(w)) return false;
     rect_t t;
     title_rect(w, &t);
     int x = t.x + t.w - 2 - TB_W;
@@ -159,6 +165,7 @@ static int hit_test(const window_t *w, int x, int y, int *edges)
 {
     *edges = 0;
     if (!rect_has(&w->r, x, y)) return HT_NONE;
+    if (fullscreen(w)) return HT_CLIENT;
     rect_t b;
     for (int which = HT_CLOSE; which <= HT_MIN; which++) {
         if (tbtn_rect(w, which, &b) && rect_has(&b, x, y)) return which;
@@ -223,8 +230,8 @@ static void paint_window(gfx_t *g, window_t *w)
     rect_t c;
     wm_client_rect(w, &c);
     // frame (skip when the clip is entirely inside the client area)
-    bool frame = g->cx0 < c.x || g->cy0 < c.y || g->cx1 > c.x + c.w || g->cy1 > c.y + c.h;
-    gfx_fill(g, r->x, r->y, r->w, r->h, C_FACE);
+    bool frame = !fullscreen(w) && (g->cx0 < c.x || g->cy0 < c.y || g->cx1 > c.x + c.w || g->cy1 > c.y + c.h);
+    if (!fullscreen(w)) gfx_fill(g, r->x, r->y, r->w, r->h, C_FACE);
     if (frame) {
         gfx_bevel(g, r->x, r->y, r->w, r->h, C_FACE, C_DKSHADOW);
         gfx_bevel(g, r->x + 1, r->y + 1, r->w - 2, r->h - 2, C_HILIGHT, C_SHADOW);
@@ -288,7 +295,7 @@ static void wm_paint(gfx_t *g, const rect_t *area)
     for (window_t *w = start; w; w = w->next) {
         if (visible(w) && rect_overlap(&w->r, area)) paint_window(g, w);
     }
-    if (area->y + area->h > DESK_H) { shell_paint_taskbar(g, area); gfx_restore(g, &st); }
+    if (area->y + area->h > DESK_H && !top_fullscreen()) { shell_paint_taskbar(g, area); gfx_restore(g, &st); }
     menu_paint(g, area);
     gfx_restore(g, &st);
     shell_paint_overlay(g, area);
@@ -574,6 +581,30 @@ void wm_maximize(window_t *w, bool on)
     wm_invalidate(w);
 }
 
+void wm_fullscreen(window_t *w, bool on)
+{
+    if (on == fullscreen(w)) return;
+    if (on) {
+        if (w->flags & WIN_MAXIMIZED) { w->flags &= ~WIN_MAXIMIZED; w->r = w->restore; }
+        w->restore = w->r;
+        wm_invalidate(w);
+        w->flags |= WIN_FULLSCREEN;
+        set_frame(w, 0, 0, VGA_W, VGA_H);
+    } else {
+        rect_t screen = {0, 0, VGA_W, VGA_H};
+        w->flags &= ~WIN_FULLSCREEN;
+        set_frame(w, w->restore.x, w->restore.y, w->restore.w, w->restore.h);
+        comp_invalidate_rect(&screen);
+    }
+    wm_invalidate(w);
+}
+
+static bool top_fullscreen(void)
+{
+    for (window_t *w = s_top; w; w = w->prev) if (visible(w)) return fullscreen(w);
+    return false;
+}
+
 void wm_set_title(window_t *w, const char *title)
 {
     if (!strcmp(w->title, title)) return;
@@ -584,7 +615,7 @@ void wm_set_title(window_t *w, const char *title)
 
 void wm_start_move(window_t *w, bool size)
 {
-    if (!w || (w->flags & WIN_MAXIMIZED)) return;
+    if (!w || (w->flags & (WIN_MAXIMIZED | WIN_FULLSCREEN))) return;
     if (size && !(w->flags & WIN_RESIZABLE)) return;
     s_drag.win = w;
     s_drag.mode = size ? 4 : 3;
@@ -875,7 +906,7 @@ static void handle_mouse(int type, int x, int y, int btn)
         return;
     }
 
-    if (y >= DESK_H) {
+    if (y >= DESK_H && !top_fullscreen()) {
         if (type == EV_MOUSE_MOVE) wm_set_cursor(&cursor_arrow);
         shell_mouse(type, x, y, btn, clicks);
         return;
@@ -982,6 +1013,10 @@ void wm_pump(int max_wait_ms)
         do { dispatch(&e); } while (++n < 24 && ev_wait(&e, 0));
     }
     timers_run();
+    // the taskbar shows or hides when a full-screen window comes to the top or leaves it
+    static bool s_fs_top;
+    bool fs = top_fullscreen();
+    if (fs != s_fs_top) { rect_t bar = {0, DESK_H, VGA_W, VGA_H - DESK_H}; comp_invalidate_rect(&bar); s_fs_top = fs; }
     if (comp_flush()) s_fps_count++;
     uint32_t now = os_uptime_ms();
     if (now - s_fps_t0 >= 1000) { s_fps = s_fps_count * 1000 / (now - s_fps_t0); s_fps_count = 0; s_fps_t0 = now; }

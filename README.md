@@ -74,7 +74,10 @@ register 3) and the first one (report on any read) are handled. It needs the Com
 firmware v1.0.1 or later ([communicator_2024 releases](https://github.com/Fri3dCamp/communicator_2024/releases)):
 the 2024 firmware (USB name "Lana") has no I2C slave and holds SCL low, which also silences the
 motion sensor. Update it over the Communicator's own USB port, unplugged from the badge: hold BOOT
-while plugging it in, then `wchisp flash firmware.bin` (it then shows up as "comm2024"). The serial
+while plugging it in, then `wchisp flash firmware.bin` (it then shows up as "comm2024"). The OS
+reads the firmware version (register 0x00) when the Communicator is found and says, once per start,
+when it needs an update: older than v1.0.1 (`COMM_FW_MIN` in `main/badge_input.c`), the first
+firmware, or the 2024 one (nothing answers and SCL stays low for 3 s). The serial
 command `i2c` prints the SDA/SCL levels and reads each device on the bus; `aux 0|1` switches the
 3V3_AUX rail (GPIO42), which also feeds the I2C pull-ups.
 

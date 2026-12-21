@@ -32,6 +32,7 @@
 #include "vga.h"
 #include "os.h"
 #include "board.h"
+#include "wm.h"
 
 static const char *TAG = "badge";
 
@@ -66,6 +67,40 @@ static i2c_master_dev_handle_t s_kbd;
 static bool s_kbd_present, s_kbd_legacy;
 static uint8_t s_kbd_last[8];
 static int s_kbd_retry;
+static uint8_t s_kbd_fw[3];                     // firmware version (register 0x00), 0.0.0 if unknown
+static int s_kbd_scl_low;                       // failed looks in a row with SCL held low
+
+// ---------------------------------------------------------------- firmware too old
+
+// The Communicator firmware this OS needs: v1.0.1 (its I2C slave fixes; the LED, backlight and Caps
+// Lock registers). The first one (v1.0.0) only sends key reports; the 2024 one ("Lana") has no I2C
+// slave at all and holds SCL low.
+#define COMM_FW_MIN 0x010001
+
+static void comm_update_msg(void *arg)
+{
+    char t[320], have[16];
+    if (arg) strcpy(have, "2024");
+    else snprintf(have, sizeof(have), "v%d.%d.%d", s_kbd_fw[0], s_kbd_fw[1], s_kbd_fw[2]);
+    if (!arg && !(s_kbd_fw[0] | s_kbd_fw[1] | s_kbd_fw[2])) strcpy(have, "v1.0.0");    // first firmware: no version
+    // (the space in the address lets the text wrap there)
+    snprintf(t, sizeof(t), "The Communicator's firmware (%s) is too old: %s It needs v%d.%d.%d or later.\n\n"
+             "Unplug it from the badge, hold its BOOT button while plugging it into a computer, then run "
+             "\"wchisp flash firmware.bin\" (from github.com/Fri3dCamp/ communicator_2024).",
+             have, arg ? "the badge cannot talk to it at all." : "its lights and backlight do not work.",
+             COMM_FW_MIN >> 16, COMM_FW_MIN >> 8 & 0xff, COMM_FW_MIN & 0xff);
+    msgbox(NULL, "Communicator update needed", t, MB_WARN, MB_OK);
+}
+
+// Once per start of the OS: a message box in the GUI task.
+static void comm_update_needed(bool no_i2c)
+{
+    static bool shown;
+    if (shown) return;
+    shown = true;
+    ESP_LOGW(TAG, "Communicator firmware too old%s", no_i2c ? " (2024: SCL held low)" : "");
+    ev_call(comm_update_msg, no_i2c ? (void *)1 : NULL);
+}
 
 // ---------------------------------------------------------------- joystick
 
@@ -444,9 +479,16 @@ static void kbd_poll(void)
         bool legacy = false;
         if (kbd_read(rep, false) != ESP_OK) {
             i2c_master_bus_reset(s_i2c);
-            if (kbd_read(rep, true) != ESP_OK) { i2c_master_bus_reset(s_i2c); return; }
+            if (kbd_read(rep, true) != ESP_OK) {
+                i2c_master_bus_reset(s_i2c);
+                // nothing answers, and SCL stays low: a Communicator with the 2024 firmware
+                if (gpio_get_level(PIN_I2C_SCL) == 0) { if (++s_kbd_scl_low == 3) comm_update_needed(true); }
+                else s_kbd_scl_low = 0;
+                return;
+            }
             legacy = true;
         }
+        s_kbd_scl_low = 0;
         s_kbd_present = true;
         s_kbd_legacy = legacy;
         memset(s_kbd_last, 0, sizeof(s_kbd_last));
@@ -454,11 +496,20 @@ static void kbd_poll(void)
         uint8_t rgb[3];
         if (!legacy && i2c_master_transmit_receive(s_kbd, &led_reg, 1, rgb, 3, 50) == ESP_OK)
             s_led_idle = (uint32_t)rgb[0] << 16 | rgb[1] << 8 | rgb[2];
+        static const uint8_t ver_reg = 0x00;
+        memset(s_kbd_fw, 0, sizeof(s_kbd_fw));
+        if (!legacy && i2c_master_transmit_receive(s_kbd, &ver_reg, 1, s_kbd_fw, 3, 50) != ESP_OK) {
+            memset(s_kbd_fw, 0, sizeof(s_kbd_fw));
+            i2c_master_bus_reset(s_i2c);
+        }
+        int fw = s_kbd_fw[0] << 16 | s_kbd_fw[1] << 8 | s_kbd_fw[2];
         s_bl = -1;
         s_caps_shown = -1;                                   // show Caps Lock again
         if (s_bl_want >= 0) s_bl_req = s_bl_want;            // the saved backlight setting
-        ESP_LOGI(TAG, "Communicator keyboard found%s", legacy ? " (first firmware)" : "");
+        ESP_LOGI(TAG, "Communicator keyboard found, firmware %s%d.%d.%d", legacy ? "first (v1.0.0) " : "v",
+                 legacy ? 1 : s_kbd_fw[0], legacy ? 0 : s_kbd_fw[1], legacy ? 0 : s_kbd_fw[2]);
         vga_toast("Communicator keyboard");
+        if (legacy || (fw && fw < COMM_FW_MIN)) comm_update_needed(false);
     } else if (kbd_read(rep, s_kbd_legacy) != ESP_OK) {
         i2c_master_bus_reset(s_i2c);                          // free the bus and the driver's state
         s_kbd_present = false;
@@ -510,9 +561,10 @@ void badge_input_status(void)
 {
     char b[64] = "";
     for (int i = 0; i < NBTN; i++) if (s_btn[i]) { strlcat(b, " ", sizeof(b)); strlcat(b, s_btn_name[i], sizeof(b)); }
-    serial_printf("joystick raw %d,%d centre %d,%d | buttons:%s | mode %s | communicator %s%s\n", s_raw_x, s_raw_y,
+    serial_printf("joystick raw %d,%d centre %d,%d | buttons:%s | mode %s | communicator %s%s firmware %d.%d.%d\n", s_raw_x, s_raw_y,
                   s_joy_cx, s_joy_cy, b[0] ? b : " none", s_keys_mode ? "keys" : "pointer",
-                  s_kbd_present ? "present" : "absent", s_kbd_present && s_kbd_legacy ? " (legacy reads)" : "");
+                  s_kbd_present ? "present" : "absent", s_kbd_present && s_kbd_legacy ? " (legacy reads)" : "",
+                  s_kbd_fw[0], s_kbd_fw[1], s_kbd_fw[2]);
 }
 
 // Serial command "i2c": line levels and a register read from each device on the badge bus.

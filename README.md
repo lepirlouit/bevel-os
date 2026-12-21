@@ -136,7 +136,8 @@ In keys mode (START) the games play with the joystick, B (Space) and A (Ctrl).
   password or keyboard-interactive. Server keys are kept in `/System/known_hosts` (OpenSSH
   format): a new one is shown (SHA256) and asked about, a changed one refuses the connection. The
   last host, user, port and text size are in `/System/ssh.ini`. Right-click or the Menu key:
-  paste (also Ctrl+Shift+V), text size, connect, disconnect; Enter connects again after the end.
+  paste (also Ctrl+Shift+V), text size, full screen (also Alt+Enter: 80x40 in the small text),
+  connect, disconnect; Enter connects again after the end.
   A tap of the Communicator's ANY key (the GUI key) is Esc in this window (windows with
   `WIN_GUI_ESC`); Ctrl+Esc still opens the Bevel menu.
 - **Simon** (desktop, Games): repeat the growing sequence of colours, in the classic four colours

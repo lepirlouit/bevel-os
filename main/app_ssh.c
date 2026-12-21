@@ -992,7 +992,7 @@ static void paste(ssh_t *s)
     xSemaphoreGive(s->lock);
 }
 
-enum { CMD_PASTE = 1, CMD_FONT0, CMD_FONT1, CMD_FONT2, CMD_CONNECT, CMD_DISCONNECT };
+enum { CMD_PASTE = 1, CMD_FONT0, CMD_FONT1, CMD_FONT2, CMD_FULL, CMD_CONNECT, CMD_DISCONNECT };
 static void menu_cmd(void *ctx, int cmd);
 static void popup(ssh_t *s, int x, int y)
 {
@@ -1002,14 +1002,16 @@ static void popup(ssh_t *s, int x, int y)
         {.label = "&Small text (4x6)", .cmd = CMD_FONT0},
         {.label = "&Medium text (5x8)", .cmd = CMD_FONT1},
         {.label = "&Large text (6x10)", .cmd = CMD_FONT2},
+        {.label = "&Full screen\tAlt+Enter", .cmd = CMD_FULL},
         {.label = "-"},
         {.label = "&Connect...", .cmd = CMD_CONNECT},
         {.label = "&Disconnect", .cmd = CMD_DISCONNECT},
         {.label = NULL}};
     for (int i = 0; i < TERM_FONTS; i++) items[2 + i].flags = s->font == i ? MI_RADIO | MI_CHECKED : MI_RADIO;
     items[0].flags = s->state == ST_OPEN ? 0 : MI_DISABLED;
-    items[6].flags = s->state == ST_IDLE ? 0 : MI_DISABLED;
-    items[7].flags = s->state == ST_OPEN ? 0 : MI_DISABLED;
+    items[5].flags = (s->win->flags & WIN_FULLSCREEN) ? MI_CHECKED : 0;
+    items[7].flags = s->state == ST_IDLE ? 0 : MI_DISABLED;
+    items[8].flags = s->state == ST_OPEN ? 0 : MI_DISABLED;
     menu_popup(items, x, y, false, menu_cmd, s);
 }
 
@@ -1025,6 +1027,7 @@ static bool term_key(widget_t *w, const event_t *e)
         return true;
     }
     if ((m & MOD_CTRL) && (m & MOD_SHIFT) && e->key == K_V) { paste(s); return true; }
+    if ((m & MOD_ALT) && (e->key == K_ENTER || e->key == K_KP_ENTER)) { menu_cmd(s, CMD_FULL); return true; }
     if (s->state != ST_OPEN) {
         if (s->state == ST_IDLE && (e->key == K_ENTER || e->key == K_KP_ENTER)) menu_cmd(s, CMD_CONNECT);
         return true;
@@ -1175,6 +1178,15 @@ static void menu_cmd(void *ctx, int cmd)
         layout(s);
         ini_save(s);
         break;
+    case CMD_FULL: {
+        window_t *w = s->win;
+        bool on = !(w->flags & WIN_FULLSCREEN);
+        wm_fullscreen(w, on);
+        if (!on) wm_maximize(w, true);   // back to how it opened
+        wm_activate(w);
+        layout(s);
+        break;
+    }
     case CMD_CONNECT:
         if (s->state == ST_IDLE && connect_dialog(s) && alive(s)) {
             char t[96];
@@ -1256,7 +1268,7 @@ void app_ssh(const char *arg)
     term_reset(s);
     xSemaphoreGive(s->lock);
     say(s, "SSH client. Right-click or the Menu key: text size, paste, connect.");
-    say(s, "Shift+PgUp/PgDn scroll back. The ANY key is Esc, Ctrl+Esc opens the Bevel menu.");
+    say(s, "Alt+Enter: full screen. Shift+PgUp/PgDn scroll back. The ANY key is Esc, Ctrl+Esc opens the Bevel menu.");
     s->timer = timer_add(40, true, tick, s);
     ev_call(first_connect, s);   // after this window is up
 }
